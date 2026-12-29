@@ -7,7 +7,7 @@
   "version": "0.2.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
-  "description": "Verilog ???????????????? testbench ???",
+  "description": "Verilog 格式化、即時語法診斷、編譯檢查與 testbench 模擬。",
   "permissions": [
     {
       "kind": "process",
@@ -87,7 +87,7 @@
       },
       {
         "id": "run-testbench",
-        "title": "Verilog?????? testbench",
+        "title": "Verilog：執行目前的 testbench",
         "command": "node",
         "args": [
           "${plugin:dir}/run-testbench.mjs",
@@ -104,26 +104,26 @@
             "sv"
           ]
         },
-        "confirm": "?????? testbench ?????????????????????????",
+        "confirm": "要執行目前的 testbench 嗎？模擬可能在檔案所在的資料夾寫入波形或其他輸出。",
         "requires": [
           {
             "program": "node",
-            "message": "??? Node.js ?? node ?? PATH?",
+            "message": "請安裝 Node.js 並將 node 加到 PATH。",
             "url": "https://nodejs.org/"
           },
           {
             "program": "iverilog",
-            "message": "??? Icarus Verilog ?? iverilog ?? PATH?",
+            "message": "請安裝 Icarus Verilog 並將 iverilog 加到 PATH。",
             "url": "https://steveicarus.github.io/iverilog/"
           },
           {
             "program": "vvp",
-            "message": "?? Icarus Verilog ??? vvp ?? PATH?",
+            "message": "請將 Icarus Verilog 附帶的 vvp 加到 PATH。",
             "url": "https://steveicarus.github.io/iverilog/"
           }
         ],
         "problemPattern": {
-          "regexp": "^(.+?):([0-9]+):\\s*(.*\\S)\\s*$",
+          "regexp": "(?i)^(.+?):([0-9]+):\\s*((?:syntax error|(?:error|warning|sorry|fatal):).*)$",
           "file": 1,
           "line": 2,
           "message": 3
