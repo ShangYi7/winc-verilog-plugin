@@ -1,4 +1,4 @@
-import { applyStimulus, createStimulus, exportTestbench, IDENTIFIER, integer, loadStimulus, MAX_TIME, saveStimulus, TRACKS } from "./stimulus-model.mjs";
+import { applyStimulus, createStimulus, exportTestbench, importInputTracks, IDENTIFIER, integer, loadStimulus, MAX_TIME, saveStimulus, TRACKS } from "./stimulus-model.mjs";
 import { drawFrame, timelineLayout } from "./waveform-view.mjs";
 
 const PAGE = "stimulus";
@@ -79,6 +79,7 @@ export function stimulusPage(send) {
     }
     if (!hasTracks) nodes.push(text("加入第一個輸入訊號，例如 clk、reset 或 data。"));
     if (!hasTracks || state.panel === "new") {
+      nodes.push(button("import", "從模組匯入輸入埠"));
       nodes.push(row([field("name", "訊號名稱"), field("bits", "位元寬度"), button("add", "加入軌道")]));
     }
     if (hasTracks) {
@@ -174,6 +175,15 @@ export function stimulusPage(send) {
         fields.stop = String(duration);
         state.cursor = null;
         state.panel = null;
+      } else if (id === "import") {
+        const signals = importInputTracks(state.path, model);
+        const added = signals.length - model.signals.length;
+        if (added) {
+          change(tab, state, { ...model, signals });
+          state.selected = model.signals.length;
+          state.panel = null;
+        }
+        state.notice = added ? "已匯入 " + added + " 條輸入訊號。" : "沒有可新增的輸入訊號。";
       } else if (id === "add") {
         const name = fields.name.trim();
         if (!IDENTIFIER.test(name)) throw new Error("請輸入有效的訊號名稱。");

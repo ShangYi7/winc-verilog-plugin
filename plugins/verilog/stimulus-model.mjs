@@ -67,6 +67,50 @@ function replaceText(path, next, previous) {
   }
 }
 
+
+/**
+ * 讀取同層來源檔的 ANSI 輸入埠，保留已編輯的軌道和波形。
+ * @param {string} path 刺激檔路徑
+ * @param {object} model 已驗證的刺激資料
+ * @returns {object[]} 加入輸入埠後的軌道
+ */
+export function importInputTracks(path, model) {
+  const source = readText(join(dirname(path), model.source))
+    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"/g, " ");
+  const modules = [...source.matchAll(/\bmodule\s+([a-zA-Z_$][\w$]*)\s*(?:#\s*\([^()]*\)\s*)?\(([^()]*)\)\s*;/g)];
+  const header = modules.find((match) => match[1] === model.module)?.[2];
+  if (header === undefined) throw new Error("找不到待測模組的 ANSI 埠宣告，請確認模組名稱或手動新增訊號。");
+  const signals = [...model.signals];
+  const names = new Set(signals.map((signal) => signal.name));
+  let direction = "";
+  let bits = 1;
+  for (const item of header.split(",")) {
+    const port = item.trim();
+    if (!port) continue;
+    const declaration = /^(input|output|inout)\b\s*(.*)$/.exec(port);
+    let name = port;
+    if (declaration) {
+      direction = declaration[1];
+      if (direction !== "input") continue;
+      const input = /^(?:(?:wire|reg|logic|bit|signed|unsigned)\s+)*(?:\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*)?(\w[\w$]*)$/.exec(declaration[2]);
+      if (!input) throw new Error("只支援純量及固定數字位寬的輸入埠，其他埠請手動新增。");
+      const high = Number(input[1] ?? 0);
+      const low = Number(input[2] ?? 0);
+      bits = Math.abs(high - low) + 1;
+      if (!Number.isSafeInteger(high) || !Number.isSafeInteger(low) || bits > 64) throw new Error("匯入的輸入埠位寬須介於 1 到 64 位元。");
+      name = input[3];
+    }
+    if (!direction) throw new Error("此模組未在括號內宣告埠方向，請手動新增訊號。");
+    if (direction !== "input") continue;
+    if (!IDENTIFIER.test(name)) throw new Error("輸入埠名稱無法匯入，請手動新增。");
+    if (names.has(name)) continue;
+    if (signals.length >= TRACKS) throw new Error("匯入後會超過 8 條軌道，請手動挑選要新增的訊號。");
+    names.add(name);
+    signals.push({ name, bits, entries: [{ time: 0, value: "0".repeat(bits) }] });
+  }
+  return signals;
+}
+
 export function createStimulus(source) {
   if (typeof source !== "string" || !isAbsolute(source) || !isSource(basename(source))) {
     throw new Error("請先選擇本機的 Verilog 模組檔案。");

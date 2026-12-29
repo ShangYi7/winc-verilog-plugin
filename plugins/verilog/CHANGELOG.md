@@ -1,5 +1,15 @@
 # 更新紀錄
 
+## 2026-12-30（0.8.0）
+
+- 模擬刺激分頁可從待測模組匯入輸入軌道。讀取 ANSI 埠宣告及固定數字位寬，略過同名軌道，並把整次匯入視為一次可復原的操作。
+- 修改檔案
+  - plugins/verilog/stimulus-model.mjs
+  - plugins/verilog/stimulus-page.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
 ## 2026-12-30（0.7.1）
 
 - 模擬刺激分頁原本需要對照編號找訊號，且設定欄占用波形上方空間。改為直接顯示軌道名稱、時間尺、匯流排十六進位值與選取底色。
