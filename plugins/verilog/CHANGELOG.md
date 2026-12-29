@@ -1,5 +1,63 @@
 # 更新紀錄
 
+## 2026-12-30（0.7.1）
+
+- 模擬刺激分頁原本需要對照編號找訊號，且設定欄占用波形上方空間。改為直接顯示軌道名稱、時間尺、匯流排十六進位值與選取底色。
+- 時間設定、新增訊號、軌道管理與精確區間改成按需展開。繪圖與拖曳共用座標，點名稱會保留選取區間。
+- 修改檔案
+  - `plugins/verilog/stimulus-page.mjs`
+  - `plugins/verilog/waveform-view.mjs`
+  - `plugins/verilog/plugin.json`
+  - `plugins/verilog/README.md`
+  - `plugins/verilog/CHANGELOG.md`
+
+## 2026-12-30（0.7.0）
+
+- 新增模擬刺激分頁，可設定結束時間、格線、輸入軌道與位寬，並對指定時間區間套用固定值、時脈、計數、亂數或反相。
+- 刺激檔可儲存、重新開啟、復原和重做，能產生 Icarus 可執行的 SystemVerilog testbench。
+- 修改檔案
+  - `plugins/verilog/plugin.json`
+  - `plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/waveform-view.mjs`
+  - `plugins/verilog/stimulus-model.mjs`
+  - `plugins/verilog/stimulus-page.mjs`
+  - `plugins/verilog/README.md`
+  - `plugins/verilog/CHANGELOG.md`
+
+## 2026-12-29（0.6.0）
+
+- 波形分頁新增訊號搜尋、軌道排序、數值進位選擇、A／B 游標量測、邊緣吸附與格線開關。
+- 「儲存檢視」把目前的軌道順序、時間區間及顯示選項寫入 VCD 旁的 `.winc-view.json`，重開 VCD 時載入。
+- 修改檔案
+  - `plugins/verilog/plugin.json`
+  - `plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/waveform-view.mjs`
+  - `plugins/verilog/waveform-settings.mjs`
+  - `plugins/verilog/README.md`
+  - `plugins/verilog/CHANGELOG.md`
+
+## 2026-12-29（0.5.0）
+
+- VCD 直接在 Winc 開啟互動波形分頁。可選擇訊號、縮放和平移時間軸、以游標查看數值，以及重新讀取模擬結果。
+- `open-waveform.mjs` 接上 Winc 的檔案分頁與畫布協定。`waveform-data.mjs` 讀取和解析 VCD，`waveform-view.mjs` 繪製可見範圍。取消產生 PDF。
+- 修改檔案
+  - `plugins/verilog/plugin.json`
+  - `plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/waveform-data.mjs`
+  - `plugins/verilog/waveform-view.mjs`
+  - `plugins/verilog/README.md`
+  - `plugins/verilog/CHANGELOG.md`
+
+## 2026-12-29（0.4.0）
+
+- 「Verilog：開啟波形」會將 VCD 的數位訊號畫成靜態時間軸，並在 Winc 預覽分頁開啟。移除 GTKWave 執行權限與安裝需求。
+- 預覽圖放在來源檔旁，重新執行時只更新插件產生的檔案。FST 會顯示改用 VCD 的提示。
+- 修改檔案
+  - `plugins/verilog/plugin.json`
+  - `plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/README.md`
+  - `plugins/verilog/CHANGELOG.md`
+
 ## 2026-12-29（0.3.0）
 
 - 在 Winc 的檔案樹和編輯器選單新增「Verilog：開啟波形」。可將選取的 `.vcd` 或 `.fst` 交給 GTKWave，也可從 testbench 尋找同資料夾的波形。

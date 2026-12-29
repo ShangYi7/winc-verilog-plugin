@@ -1,14 +1,18 @@
 {
   "$schema": "https://winc.si/schema/plugin.schema.json",
   "manifestVersion": 1,
-  "type": "declarative",
+  "type": "code",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.3.0",
+  "version": "0.7.1",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
-  "description": "Verilog 格式化、即時語法診斷、testbench 模擬與波形檢視。",
+  "description": "Verilog 格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
   "permissions": [
+    {
+      "kind": "file",
+      "scope": "workspace"
+    },
     {
       "kind": "process",
       "command": "verible-verilog-format"
@@ -23,18 +27,47 @@
     },
     {
       "kind": "process",
-      "command": "node"
+      "command": "node",
+      "args": ["${plugin:dir}/open-waveform.mjs"]
+    },
+    {
+      "kind": "process",
+      "command": "node",
+      "args": ["${plugin:dir}/run-testbench.mjs"]
     },
     {
       "kind": "process",
       "command": "vvp"
-    },
-    {
-      "kind": "process",
-      "command": "gtkwave"
     }
   ],
+  "main": {
+    "command": "node ${plugin:dir}/open-waveform.mjs",
+    "files": [
+      "waveform-data.mjs",
+      "waveform-settings.mjs",
+      "waveform-view.mjs",
+      "stimulus-model.mjs",
+      "stimulus-page.mjs",
+      "run-testbench.mjs"
+    ]
+  },
   "contributes": {
+    "pages": [
+      {
+        "id": "waveform",
+        "title": "Verilog 波形",
+        "opens": [
+          "*.vcd"
+        ]
+      },
+      {
+        "id": "stimulus",
+        "title": "Verilog 模擬刺激",
+        "opens": [
+          "*.winc-stimulus.json"
+        ]
+      }
+    ],
     "formatters": [
       {
         "language": "verilog",
@@ -132,19 +165,25 @@
           "line": 2,
           "message": 3
         }
+      }
+    ],
+    "menus": [
+      {
+        "command": "main:shangyi7.verilog.edit-stimulus",
+        "title": "Verilog：編輯模擬刺激",
+        "where": ["file", "editor"],
+        "when": {
+          "extensions": ["v", "sv"],
+          "remote": false
+        }
       },
       {
-        "id": "open-waveform",
+        "command": "main:shangyi7.verilog.open-waveform",
         "title": "Verilog：開啟波形",
-        "command": "node",
-        "args": [
-          "${plugin:dir}/open-waveform.mjs",
-          "${file:path}"
+        "where": [
+          "file",
+          "editor"
         ],
-        "cwd": "${file:dir}",
-        "shell": false,
-        "in": "background",
-        "save": "none",
         "when": {
           "extensions": [
             "v",
@@ -153,28 +192,7 @@
             "fst"
           ],
           "remote": false
-        },
-        "requires": [
-          {
-            "program": "node",
-            "message": "請安裝 Node.js 並將 node 加到 PATH。",
-            "url": "https://nodejs.org/"
-          },
-          {
-            "program": "gtkwave",
-            "message": "請安裝 GTKWave，並將 gtkwave（Windows 上是 gtkwave.exe）所在的資料夾加到 PATH。",
-            "url": "https://github.com/gtkwave/gtkwave"
-          }
-        ]
-      }
-    ],
-    "menus": [
-      {
-        "command": "open-waveform",
-        "where": [
-          "file",
-          "editor"
-        ]
+        }
       }
     ]
   }
