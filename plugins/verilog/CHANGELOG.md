@@ -1,5 +1,15 @@
 # 更新紀錄
 
+## 2026-12-29（0.3.0）
+
+- 在 Winc 的檔案樹和編輯器選單新增「Verilog：開啟波形」。可將選取的 `.vcd` 或 `.fst` 交給 GTKWave，也可從 testbench 尋找同資料夾的波形。
+- `open-waveform.mjs` 優先使用同名波形。沒有同名檔且只有一份波形時直接開啟，多份時請使用者指定。
+- 修改檔案
+  - `plugins/verilog/plugin.json`
+  - `plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/README.md`
+  - `plugins/verilog/CHANGELOG.md`
+
 ## 2026-12-29（0.2.0）
 
 - 修復 Winc 將 testbench 指令名稱、執行確認與缺少工具的提示顯示為問號的問題。將設定檔中損壞的字串改回 UTF-8 繁體中文。

@@ -23,3 +23,14 @@ Winc 把 `.v`、`.vh`、`.sv`、`.svh` 都歸到 Verilog。標頭檔若只有一
 若 testbench 需要其他模組，在 testbench 同一層放一個 `iverilog.f`，用 Icarus 的命令檔格式列出相依檔案。路徑從 testbench 所在的資料夾算起，目前開啟的 testbench 會自動加入編譯。若需要指定頂層模組，可在清單中用 `-s` 指定。
 
 模擬會在 testbench 所在的資料夾執行。`$dumpfile` 等系統任務可能寫入檔案，請執行你信任的 testbench。編譯與模擬各自最多執行 30 秒。
+
+## 開啟波形
+
+在本機安裝 [GTKWave](https://github.com/gtkwave/gtkwave)，把 `gtkwave` 執行檔所在的資料夾加到 `PATH`，再重新啟動 Winc。
+
+- 在檔案樹對 `.vcd` 或 `.fst` 按右鍵，選「Verilog：開啟波形」。
+- 也可以留在 testbench，從右鍵選單或指令面板執行同一個指令。插件會優先開啟同資料夾、同名的波形。若沒有同名檔且資料夾只有一份波形，就直接開啟它。有多份候選時，請到檔案樹選擇。
+
+GTKWave 開啟後，在左邊展開模組、選取訊號，再按 `Append` 加到波形面板。
+
+如果目前的 testbench 沒有輸出波形，可在測試模組的 `initial` 區塊加上 `$dumpfile("tb.vcd");` 和 `$dumpvars(0, tb);`，其中 `tb` 換成實際的模組名稱。重新執行 testbench 產生波形後再開啟。

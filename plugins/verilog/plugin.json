@@ -4,10 +4,10 @@
   "type": "declarative",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
-  "description": "Verilog 格式化、即時語法診斷、編譯檢查與 testbench 模擬。",
+  "description": "Verilog 格式化、即時語法診斷、testbench 模擬與波形檢視。",
   "permissions": [
     {
       "kind": "process",
@@ -28,6 +28,10 @@
     {
       "kind": "process",
       "command": "vvp"
+    },
+    {
+      "kind": "process",
+      "command": "gtkwave"
     }
   ],
   "contributes": {
@@ -128,6 +132,49 @@
           "line": 2,
           "message": 3
         }
+      },
+      {
+        "id": "open-waveform",
+        "title": "Verilog：開啟波形",
+        "command": "node",
+        "args": [
+          "${plugin:dir}/open-waveform.mjs",
+          "${file:path}"
+        ],
+        "cwd": "${file:dir}",
+        "shell": false,
+        "in": "background",
+        "save": "none",
+        "when": {
+          "extensions": [
+            "v",
+            "sv",
+            "vcd",
+            "fst"
+          ],
+          "remote": false
+        },
+        "requires": [
+          {
+            "program": "node",
+            "message": "請安裝 Node.js 並將 node 加到 PATH。",
+            "url": "https://nodejs.org/"
+          },
+          {
+            "program": "gtkwave",
+            "message": "請安裝 GTKWave，並將 gtkwave（Windows 上是 gtkwave.exe）所在的資料夾加到 PATH。",
+            "url": "https://github.com/gtkwave/gtkwave"
+          }
+        ]
+      }
+    ],
+    "menus": [
+      {
+        "command": "open-waveform",
+        "where": [
+          "file",
+          "editor"
+        ]
       }
     ]
   }
