@@ -1,5 +1,29 @@
 # 更新紀錄
 
+## 2026-12-30（0.11.0）
+
+- 由刺激分頁執行 Icarus 並直接開啟 VCD。按照指定時間讀取輸出值，列出驗證失敗及實際值，將波形游標移到第一筆失敗。
+- 可選來源模組、勾選輸入軌道與監看輸出。時間軸新增縮放、平移和跳轉，選取區間可複製、貼上和重複。
+- 修改檔案
+  - plugins/verilog/stimulus-model.mjs
+  - plugins/verilog/stimulus-page.mjs
+  - plugins/verilog/run-testbench.mjs
+  - plugins/verilog/waveform-view.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
+## 2026-12-30（0.10.0）
+
+- 模擬刺激分頁可覆寫模組整數參數。將設定儲存到刺激檔，在匯入時重新計算位寬，並在生成的 testbench 使用具名參數。
+- 若設定會改變既有軌道的位寬，停止套用並指出衝突的訊號，保留已編輯的刺激。
+- 修改檔案
+  - plugins/verilog/stimulus-model.mjs
+  - plugins/verilog/stimulus-page.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
 ## 2026-12-30（0.9.0）
 
 - 匯入輸入埠時可依模組參數預設值算出位寬。支援參數相依、括號、十進位整數運算，無法求值時顯示訊號名稱與原因。

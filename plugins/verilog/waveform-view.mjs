@@ -158,15 +158,15 @@ export function drawFrame(state, width, height) {
     caption(rectangle, "ns", 14, top / 2, colors.label, 2, left);
     const lower = Math.min(state.cursor, state.cursorB);
     const upper = Math.max(state.cursor, state.cursorB);
-    if (lower >= 0 && upper <= state.stop && lower < upper) {
-      rectangle(x(lower), y, x(upper), y + band - 1, rgba(0x443321));
-      rectangle(x(lower), top - 2, x(upper), top - 1, colors.cursorB);
+    if (upper > state.start && lower < state.stop && lower < upper) {
+      rectangle(x(Math.max(lower, state.start)), y, x(Math.min(upper, state.stop)), y + band - 1, rgba(0x443321));
+      rectangle(x(Math.max(lower, state.start)), top - 2, x(Math.min(upper, state.stop)), top - 1, colors.cursorB);
     }
     // NOTE: 只略過太密的標籤，吸附仍使用原始格線。
     const tickSize = span > 400 && top >= 24 && state.stop < 10000 ? 2 : 1;
     const spacing = Math.max(44, String(state.stop).length * 6 * tickSize + 14);
-    const stride = state.gridStep * Math.max(1, Math.ceil(spacing * state.stop / span / state.gridStep));
-    for (let tick = 0; tick < state.stop; tick += stride) {
+    const stride = state.gridStep * Math.max(1, Math.ceil(spacing * (state.stop - state.start) / span / state.gridStep));
+    for (let tick = Math.ceil(state.start / stride) * stride; tick < state.stop; tick += stride) {
       if (tick && x(state.stop) - x(tick) < spacing) break;
       caption(rectangle, String(tick), x(tick) - String(tick).length * 3 * tickSize, top / 2, colors.label, tickSize, spacing);
     }

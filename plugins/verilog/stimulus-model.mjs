@@ -126,18 +126,50 @@ function readGroup(source, start) {
   return null;
 }
 
-function parameterResolver(body) {
+/** 將設定欄的名稱與有號十進位整數轉成可儲存的參數表。 */
+export function parseParameterOverrides(text) {
+  const parameters = Object.create(null);
+  if (!text.trim()) return parameters;
+  for (const item of text.split(",")) {
+    const match = /^\s*([A-Za-z_][\w$]*)\s*=\s*(-?\d+)\s*$/.exec(item);
+    if (!match || !IDENTIFIER.test(match[1]) || Object.hasOwn(parameters, match[1])) {
+      throw new Error("請用 WIDTH=8, DEPTH=16 的格式，每個參數只填一次。");
+    }
+    parameters[match[1]] = integer(match[2], match[1], -2147483648, 2147483647);
+  }
+  return validateOverrides(parameters);
+}
+
+function validateOverrides(parameters) {
+  if (parameters === undefined) return {};
+  if (!parameters || typeof parameters !== "object" || Array.isArray(parameters)) throw new Error("參數覆寫格式無效。");
+  const entries = Object.entries(parameters);
+  if (entries.length > 16 || entries.some(([name, value]) =>
+    !IDENTIFIER.test(name) || !Number.isInteger(value) || value < -2147483648 || value > 2147483647)) {
+    throw new Error("參數覆寫最多 16 項，值須為有號 32 位元整數。");
+  }
+  return parameters;
+}
+
+function parameterResolver(body, overrides) {
   const declarations = new Map();
   const values = new Map();
   const pending = new Set();
   let supportedType = false;
+  let overridable = false;
+  const overrideNames = new Set();
   for (const item of body.split(",")) {
     const match = /^\s*(?:(?:parameter|localparam)\s+)?(.*?)\b([A-Za-z_][\w$]*)\s*=\s*(.+)$/s.exec(item);
     if (!match) continue;
     if (/^\s*(?:parameter|localparam)\b/.test(item) || match[1].trim()) {
       supportedType = /^(?:int|integer)?$/.test(match[1].trim());
     }
-    if (supportedType) declarations.set(match[2], match[3]);
+    if (/^\s*parameter\b/.test(item)) overridable = true;
+    if (/^\s*localparam\b/.test(item)) overridable = false;
+    if (supportedType) {
+      declarations.set(match[2], match[3]);
+      if (overridable) overrideNames.add(match[2]);
+    }
   }
   function resolve(name) {
     if (values.has(name)) return values.get(name);
@@ -149,6 +181,10 @@ function parameterResolver(body) {
     values.set(name, value);
     return value;
   }
+  for (const [name, value] of Object.entries(validateOverrides(overrides))) {
+    if (!overrideNames.has(name)) throw new Error(name + " 無法覆寫。請使用模組宣告中的整數 parameter。");
+    values.set(name, value);
+  }
   return resolve;
 }
 
@@ -158,9 +194,20 @@ function parameterResolver(body) {
  * @param {object} model 已驗證的刺激資料
  * @returns {object[]} 加入輸入埠後的軌道
  */
-export function importInputTracks(path, model) {
-  const source = readText(join(dirname(path), model.source))
+export function listModules(path, model) {
+  return [...new Set([...moduleSource(path, model).matchAll(/\bmodule\s+([A-Za-z_][\w$]*)/g)].map((match) => match[1]).filter(name => IDENTIFIER.test(name)))];
+}
+
+function moduleSource(path, model) {
+  const source = readText(join(dirname(path), model.source));
+  if (source === null) throw new Error("找不到待測模組的來源檔。");
+  return source
     .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"/g, " ");
+}
+
+/** 解析所選模組的 ANSI 埠，供匯入與輸出監看共用。 */
+export function importInputTracks(path, model, validateOnly = false, selection = null, catalog = null) {
+  const source = moduleSource(path, model);
   const module = [...source.matchAll(/\bmodule\s+([a-zA-Z_$][\w$]*)\s*/g)].find((match) => match[1] === model.module);
   let tail = module ? source.slice(module.index + module[0].length) : "";
   let parameters = "";
@@ -172,7 +219,7 @@ export function importInputTracks(path, model) {
   }
   const ports = readGroup(tail, 0);
   const header = ports && tail.slice(ports.end).trimStart().startsWith(";") ? ports.body : undefined;
-  const resolve = parameterResolver(parameters);
+  const resolve = parameterResolver(parameters, model.parameters);
   if (header === undefined) throw new Error("找不到待測模組的 ANSI 埠宣告，請確認模組名稱或手動新增訊號。");
   const signals = [...model.signals];
   const names = new Set(signals.map((signal) => signal.name));
@@ -185,9 +232,13 @@ export function importInputTracks(path, model) {
     let name = port;
     if (declaration) {
       direction = declaration[1];
-      if (direction !== "input") continue;
+      if (direction !== "input" && !catalog) continue;
       const input = /^(?:(?:wire|reg|logic|bit|signed|unsigned)\s+)*(?:\[\s*([^:\[\]]+)\s*:\s*([^:\[\]]+)\s*\]\s*)?(\w[\w$]*)$/.exec(declaration[2]);
       if (!input) throw new Error("無法辨識輸入埠宣告，請手動新增。");
+      if (catalog) {
+        if (IDENTIFIER.test(input[3])) catalog.push({ name: input[3], direction });
+        continue;
+      }
       let high;
       let low;
       try {
@@ -201,9 +252,20 @@ export function importInputTracks(path, model) {
       name = input[3];
     }
     if (!direction) throw new Error("此模組未在括號內宣告埠方向，請手動新增訊號。");
-    if (direction !== "input") continue;
+    if (catalog) {
+      if (IDENTIFIER.test(name)) catalog.push({ name, direction });
+      continue;
+    }
+    if (direction !== "input" || (selection && !selection.has(name))) continue;
     if (!IDENTIFIER.test(name)) throw new Error("輸入埠名稱無法匯入，請手動新增。");
-    if (names.has(name)) continue;
+    if (names.has(name)) {
+      const existing = model.signals.find((signal) => signal.name === name);
+      if ((validateOnly || Object.keys(model.parameters ?? {}).length) && existing && existing.bits !== bits) {
+        throw new Error(name + " 的位寬會變成 " + bits + " 位元。請先移除原軌道，再套用參數並重新匯入。");
+      }
+      continue;
+    }
+    if (validateOnly) continue;
     if (signals.length >= TRACKS) throw new Error("匯入後會超過 8 條軌道，請手動挑選要新增的訊號。");
     names.add(name);
     signals.push({ name, bits, entries: [{ time: 0, value: "0".repeat(bits) }] });
@@ -238,6 +300,8 @@ export function loadStimulus(path) {
       || !Array.isArray(model.signals) || model.signals.length > TRACKS) {
     throw new Error("這個檔案不是有效的 Verilog 刺激檔。");
   }
+  validateOverrides(model.parameters);
+  validateMonitoring(model);
   const duration = integer(model.duration, "結束時間", 1, MAX_TIME);
   integer(model.grid, "格線間距", 1, duration);
   let count = 0;
@@ -282,6 +346,32 @@ export function logicValue(input, bits) {
   else throw new Error("請輸入 0、1、X、Z 或數值，例如 0b1010、0xA、10。");
   if (value.length > bits) throw new Error(`數值超過 ${bits} 位元。`);
   return value.padStart(bits, /^[xz]/.test(value) ? value[0] : "0");
+}
+
+/** 複製區間的初值及轉換點，包含起點並排除終點。 */
+export function copyRange(signal, start, stop) {
+  if (start >= stop) throw new Error("請選取有效的複製區間。");
+  return { bits: signal.bits, duration: stop - start, entries: [
+    { time: 0, value: at(signal.entries, start) },
+    ...signal.entries.filter(entry => entry.time > start && entry.time < stop)
+      .map(entry => ({ time: entry.time - start, value: entry.value })),
+  ] };
+}
+
+export function pasteRange(model, index, start, pattern, repeats) {
+  const signal = model.signals[index];
+  if (!pattern || pattern.bits !== signal.bits) throw new Error("請先複製相同位寬的區間。");
+  const stop = start + pattern.duration * repeats;
+  if (stop > model.duration || pattern.entries.length * repeats > EVENTS) throw new Error("貼上範圍超過結束時間或變化上限。");
+  const entries = signal.entries.filter(entry => entry.time < start || entry.time > stop);
+  for (let repeat = 0; repeat < repeats; repeat++) {
+    for (const entry of pattern.entries) entries.push({ time: start + repeat * pattern.duration + entry.time, value: entry.value });
+  }
+  if (stop < model.duration) entries.push({ time: stop, value: at(signal.entries, stop) });
+  entries.sort((a,b) => a.time - b.time);
+  const signals = model.signals.map((item, position) => position === index ? { ...item, entries } : item);
+  if (signals.reduce((total, item) => total + item.entries.length, 0) > EVENTS) throw new Error("刺激檔的變化數超過上限。");
+  return signals;
 }
 
 function at(entries, time) {
@@ -357,7 +447,17 @@ export function applyStimulus(model, index, start, stop, mode, fields) {
  * @param {object} model 驗證後的刺激
  * @returns {string} testbench 檔案路徑
  */
-export function exportTestbench(path, model) {
+export function validateMonitoring(model) {
+  const { watches = [], checks = [] } = model;
+  if (!Array.isArray(watches) || watches.length > 32 || watches.some(name => !IDENTIFIER.test(name))
+      || !Array.isArray(checks) || checks.length > 32 || checks.some(check =>
+        !check || !IDENTIFIER.test(check.name) || !Number.isInteger(check.time) || check.time < 0
+        || check.time > model.duration || typeof check.value !== "string" || !/^[01xz]{1,64}$/.test(check.value))) {
+    throw new Error("監看訊號或預期值無效，最多各 32 項。預期值須為二進位 0、1、X、Z。");
+  }
+}
+
+export function exportTestbench(path, model, outputName = model.source + ".winc-tb.vcd") {
   if (!IDENTIFIER.test(model.module) || model.module === "winc_stimulus_tb") throw new Error("請填入有效的待測模組名稱。");
   if (!model.signals.length) throw new Error("請先新增至少一條輸入訊號。");
   const output = join(dirname(path), `${model.source}.winc-tb.sv`);
@@ -367,7 +467,11 @@ export function exportTestbench(path, model) {
   for (const [index, signal] of model.signals.entries()) {
     lines.push(`  reg ${signal.bits > 1 ? `[${signal.bits - 1}:0] ` : ""}drive_${index};`);
   }
-  lines.push(`  \\${model.module} dut (`);
+  const overrides = Object.entries(validateOverrides(model.parameters));
+  if (overrides.length) importInputTracks(path, model, true);
+  const assignments = overrides.map(([name, value]) => "." + name + "(" + value + ")");
+  const parameterList = assignments.length ? "#(" + assignments.join(", ") + ") " : "";
+  lines.push("  \\" + model.module + " " + parameterList + "dut (");
   lines.push(model.signals.map((signal, index) => `    .\\${signal.name} (drive_${index})`).join(",\n"));
   lines.push("  );");
   for (const [index, signal] of model.signals.entries()) {
@@ -379,7 +483,7 @@ export function exportTestbench(path, model) {
     }
     lines.push("  end");
   }
-  lines.push("  initial begin", `    $dumpfile(${JSON.stringify(model.source + ".winc-tb.vcd")});`, "    $dumpvars(0, winc_stimulus_tb);",
+  lines.push("  initial begin", `    $dumpfile(${JSON.stringify(outputName)});`, "    $dumpvars(0, winc_stimulus_tb);",
     `    #${model.duration} $finish;`, "  end", "endmodule", "");
   replaceText(output, lines.join("\n"), previous);
   return output;

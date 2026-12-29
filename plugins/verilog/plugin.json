@@ -4,7 +4,7 @@
   "type": "code",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.9.0",
+  "version": "0.11.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
   "description": "Verilog 格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
