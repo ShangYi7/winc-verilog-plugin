@@ -68,6 +68,90 @@ function replaceText(path, next, previous) {
 }
 
 
+
+// NOTE: 僅計算支援的整數常數運算，避免把來源檔當作程式執行。
+function widthConstant(expression, resolve) {
+  const tokens = expression.match(/[A-Za-z_][\w$]*|[0-9][0-9_]*|[^\s]/g) ?? [];
+  if (tokens.length > 128) throw new Error("位寬運算式太長。");
+  let cursor = 0;
+  const checked = (value) => {
+    if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) {
+      throw new Error("位寬運算超出有號 32 位元整數範圍。");
+    }
+    return value;
+  };
+  function atom() {
+    const token = tokens[cursor++];
+    if (token === "(") {
+      const value = calculate(0);
+      if (tokens[cursor++] === ")") return value;
+    } else if (token === "+" || token === "-") {
+      return checked((token === "-" ? -1 : 1) * atom());
+    } else if (/^[0-9][0-9_]*$/.test(token ?? "")) {
+      return checked(Number(token.replaceAll("_", "")));
+    } else if (token && IDENTIFIER.test(token)) {
+      return resolve(token);
+    }
+    throw new Error("位寬只支援十進位整數、參數、括號及加減乘除與餘數。");
+  }
+  const precedence = new Map([["+", 1], ["-", 1], ["*", 2], ["/", 2], ["%", 2]]);
+  function calculate(minimum) {
+    let left = atom();
+    while ((precedence.get(tokens[cursor]) ?? -1) >= minimum) {
+      const operator = tokens[cursor++];
+      const right = calculate(precedence.get(operator) + 1);
+      if ((operator === "/" || operator === "%") && right === 0) throw new Error("位寬運算不能除以零。");
+      switch (operator) {
+        case "+": left = checked(left + right); break;
+        case "-": left = checked(left - right); break;
+        case "*": left = checked(left * right); break;
+        case "/": left = checked(Math.trunc(left / right)); break;
+        case "%": left = checked(left % right); break;
+      }
+    }
+    return left;
+  }
+  const value = calculate(0);
+  if (cursor !== tokens.length) throw new Error("位寬包含不支援的運算。");
+  return value;
+}
+
+function readGroup(source, start) {
+  if (source[start] !== "(") return null;
+  let depth = 1;
+  for (let end = start + 1; end < source.length; end++) {
+    if (source[end] === "(") depth++;
+    if (source[end] === ")" && --depth === 0) return { body: source.slice(start + 1, end), end: end + 1 };
+  }
+  return null;
+}
+
+function parameterResolver(body) {
+  const declarations = new Map();
+  const values = new Map();
+  const pending = new Set();
+  let supportedType = false;
+  for (const item of body.split(",")) {
+    const match = /^\s*(?:(?:parameter|localparam)\s+)?(.*?)\b([A-Za-z_][\w$]*)\s*=\s*(.+)$/s.exec(item);
+    if (!match) continue;
+    if (/^\s*(?:parameter|localparam)\b/.test(item) || match[1].trim()) {
+      supportedType = /^(?:int|integer)?$/.test(match[1].trim());
+    }
+    if (supportedType) declarations.set(match[2], match[3]);
+  }
+  function resolve(name) {
+    if (values.has(name)) return values.get(name);
+    if (pending.has(name) || pending.size >= 32) throw new Error("參數相依循環或層數過多。");
+    if (!declarations.has(name)) throw new Error("找不到支援的整數參數 " + name + "。");
+    pending.add(name);
+    const value = widthConstant(declarations.get(name), resolve);
+    pending.delete(name);
+    values.set(name, value);
+    return value;
+  }
+  return resolve;
+}
+
 /**
  * 讀取同層來源檔的 ANSI 輸入埠，保留已編輯的軌道和波形。
  * @param {string} path 刺激檔路徑
@@ -77,8 +161,18 @@ function replaceText(path, next, previous) {
 export function importInputTracks(path, model) {
   const source = readText(join(dirname(path), model.source))
     .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"/g, " ");
-  const modules = [...source.matchAll(/\bmodule\s+([a-zA-Z_$][\w$]*)\s*(?:#\s*\([^()]*\)\s*)?\(([^()]*)\)\s*;/g)];
-  const header = modules.find((match) => match[1] === model.module)?.[2];
+  const module = [...source.matchAll(/\bmodule\s+([a-zA-Z_$][\w$]*)\s*/g)].find((match) => match[1] === model.module);
+  let tail = module ? source.slice(module.index + module[0].length) : "";
+  let parameters = "";
+  if (tail.startsWith("#")) {
+    tail = tail.slice(1).trimStart();
+    const group = readGroup(tail, 0);
+    parameters = group?.body ?? "";
+    tail = group ? tail.slice(group.end).trimStart() : "";
+  }
+  const ports = readGroup(tail, 0);
+  const header = ports && tail.slice(ports.end).trimStart().startsWith(";") ? ports.body : undefined;
+  const resolve = parameterResolver(parameters);
   if (header === undefined) throw new Error("找不到待測模組的 ANSI 埠宣告，請確認模組名稱或手動新增訊號。");
   const signals = [...model.signals];
   const names = new Set(signals.map((signal) => signal.name));
@@ -92,10 +186,16 @@ export function importInputTracks(path, model) {
     if (declaration) {
       direction = declaration[1];
       if (direction !== "input") continue;
-      const input = /^(?:(?:wire|reg|logic|bit|signed|unsigned)\s+)*(?:\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*)?(\w[\w$]*)$/.exec(declaration[2]);
-      if (!input) throw new Error("只支援純量及固定數字位寬的輸入埠，其他埠請手動新增。");
-      const high = Number(input[1] ?? 0);
-      const low = Number(input[2] ?? 0);
+      const input = /^(?:(?:wire|reg|logic|bit|signed|unsigned)\s+)*(?:\[\s*([^:\[\]]+)\s*:\s*([^:\[\]]+)\s*\]\s*)?(\w[\w$]*)$/.exec(declaration[2]);
+      if (!input) throw new Error("無法辨識輸入埠宣告，請手動新增。");
+      let high;
+      let low;
+      try {
+        high = widthConstant(input[1] ?? "0", resolve);
+        low = widthConstant(input[2] ?? "0", resolve);
+      } catch (error) {
+        throw new Error(input[3] + " 的位寬無法匯入。 " + error.message);
+      }
       bits = Math.abs(high - low) + 1;
       if (!Number.isSafeInteger(high) || !Number.isSafeInteger(low) || bits > 64) throw new Error("匯入的輸入埠位寬須介於 1 到 64 位元。");
       name = input[3];

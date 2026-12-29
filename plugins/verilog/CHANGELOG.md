@@ -1,5 +1,14 @@
 # 更新紀錄
 
+## 2026-12-30（0.9.0）
+
+- 匯入輸入埠時可依模組參數預設值算出位寬。支援參數相依、括號、十進位整數運算，無法求值時顯示訊號名稱與原因。
+- 修改檔案
+  - plugins/verilog/stimulus-model.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
 ## 2026-12-30（0.8.0）
 
 - 模擬刺激分頁可從待測模組匯入輸入軌道。讀取 ANSI 埠宣告及固定數字位寬，略過同名軌道，並把整次匯入視為一次可復原的操作。
