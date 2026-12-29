@@ -1,3 +1,4 @@
+import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
 import { applyView, captureView, RADICES, readView, saveView } from "./waveform-settings.mjs";
 import { stimulusPage, timeAt, validFrame } from "./stimulus-page.mjs";
@@ -223,6 +224,14 @@ function dispatch({ id, method, params = {} }) {
     if (state?.trace) {
       state.radix = RADICES[params.value];
       render(params.tab, state);
+    }
+  } else if (method === "winc/action" && params.action === "project-settings") {
+    try {
+      const path = openProjectSettings(params.context?.path ?? "");
+      // NOTE: Winc 0.4.0 從此右鍵動作開新分頁會觸發分頁列越界。
+      notify("winc/notify", { message: "專案設定已就緒，請從檔案樹開啟 " + path });
+    } catch (error) {
+      notify("winc/notify", { message: error.message, kind: "error" });
     }
   } else if (method === "winc/action" && params.action === "open-waveform") {
     try {

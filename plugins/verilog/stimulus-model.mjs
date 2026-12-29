@@ -1,3 +1,4 @@
+import { PRECOMPILED_DUT } from "./project-settings.mjs";
 import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, parse } from "node:path";
@@ -463,7 +464,7 @@ export function exportTestbench(path, model, outputName = model.source + ".winc-
   const output = join(dirname(path), `${model.source}.winc-tb.sv`);
   const previous = readText(output);
   if (previous !== null && !previous.startsWith(TB_HEADER)) throw new Error("已有同名 testbench，請先移動該檔案。");
-  const lines = [TB_HEADER, "`timescale 1ns/1ns", "`include " + JSON.stringify(model.source), "", "module winc_stimulus_tb;"];
+  const lines = [TB_HEADER, "`timescale 1ns/1ns", "`ifndef " + PRECOMPILED_DUT, "`include " + JSON.stringify(model.source), "`endif", "", "module winc_stimulus_tb;"];
   for (const [index, signal] of model.signals.entries()) {
     lines.push(`  reg ${signal.bits > 1 ? `[${signal.bits - 1}:0] ` : ""}drive_${index};`);
   }

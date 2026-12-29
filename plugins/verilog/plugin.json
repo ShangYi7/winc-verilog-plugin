@@ -4,7 +4,7 @@
   "type": "code",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.11.0",
+  "version": "0.12.1",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
   "description": "Verilog 格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
@@ -28,12 +28,16 @@
     {
       "kind": "process",
       "command": "node",
-      "args": ["${plugin:dir}/open-waveform.mjs"]
+      "args": [
+        "${plugin:dir}/open-waveform.mjs"
+      ]
     },
     {
       "kind": "process",
       "command": "node",
-      "args": ["${plugin:dir}/run-testbench.mjs"]
+      "args": [
+        "${plugin:dir}/run-testbench.mjs"
+      ]
     },
     {
       "kind": "process",
@@ -48,7 +52,8 @@
       "waveform-view.mjs",
       "stimulus-model.mjs",
       "stimulus-page.mjs",
-      "run-testbench.mjs"
+      "run-testbench.mjs",
+      "project-settings.mjs"
     ]
   },
   "contributes": {
@@ -91,12 +96,12 @@
     "commands": [
       {
         "id": "check-module",
-        "title": "Verilog：檢查目前檔案",
-        "command": "iverilog",
+        "title": "Verilog：檢查專案或目前檔案",
+        "command": "node",
         "args": [
-          "-g2012",
-          "-tnull",
-          "${file:path}"
+          "${plugin:dir}/run-testbench.mjs",
+          "${file:path}",
+          "--check"
         ],
         "cwd": "${file:dir}",
         "shell": false,
@@ -115,6 +120,11 @@
           "message": 3
         },
         "requires": [
+          {
+            "program": "node",
+            "message": "請安裝 Node.js 並將 node 加到 PATH。",
+            "url": "https://nodejs.org/"
+          },
           {
             "program": "iverilog",
             "message": "請安裝 Icarus Verilog，並將執行檔資料夾加到 PATH。",
@@ -169,11 +179,32 @@
     ],
     "menus": [
       {
+        "command": "main:shangyi7.verilog.project-settings",
+        "title": "Verilog：建立或尋找專案設定",
+        "where": [
+          "file",
+          "editor"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "sv"
+          ],
+          "remote": false
+        }
+      },
+      {
         "command": "main:shangyi7.verilog.edit-stimulus",
         "title": "Verilog：編輯模擬刺激",
-        "where": ["file", "editor"],
+        "where": [
+          "file",
+          "editor"
+        ],
         "when": {
-          "extensions": ["v", "sv"],
+          "extensions": [
+            "v",
+            "sv"
+          ],
           "remote": false
         }
       },

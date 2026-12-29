@@ -1,5 +1,27 @@
 # 更新紀錄
 
+## 2026-12-30（0.12.1）
+
+- 修復從檔案樹按「Verilog：開啟專案設定」時，Winc 0.4.0 可能因分頁索引越界而關閉。右鍵動作改為建立或尋找設定檔並顯示其路徑，使用者可從檔案樹直接開啟。
+- 修改檔案
+  - plugins/verilog/plugin.json
+  - plugins/verilog/open-waveform.mjs
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
+## 2026-12-30（0.12.0）
+
+- 多檔案專案可以共用來源順序、頂層、include 路徑與巨集。新增右鍵入口開啟或建立 `winc-verilog.json`，Icarus 檢查、執行 testbench 和刺激分頁模擬共用同一份設定。
+- 產生的 testbench 會在專案清單已編譯待測來源時略過重複 include。未設定專案時，既有的同層 `iverilog.f` 模擬流程仍可使用。
+- 修改檔案
+  - plugins/verilog/project-settings.mjs
+  - plugins/verilog/open-waveform.mjs
+  - plugins/verilog/run-testbench.mjs
+  - plugins/verilog/stimulus-model.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
 ## 2026-12-30（0.11.0）
 
 - 由刺激分頁執行 Icarus 並直接開啟 VCD。按照指定時間讀取輸出值，列出驗證失敗及實際值，將波形游標移到第一筆失敗。
