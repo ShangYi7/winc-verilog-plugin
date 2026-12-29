@@ -14,4 +14,12 @@
 - **即時診斷**。在「設定 → 語言伺服器」確認選用 `verible-verilog-ls`，並依提示啟用。試著移除一個分號，再到「問題」面板查看訊息。
 - **編譯檢查**。安裝 [Icarus Verilog](https://steveicarus.github.io/iverilog/) 並把 `iverilog` 加到 `PATH`。在 `.v` 或 `.sv` 檔的指令面板執行「Verilog：檢查目前檔案」。Winc 會先儲存檔案再檢查。這適合能獨立編譯的模組。多檔專案與自訂編譯參數請走專案自己的編譯指令。
 
-Winc 把 `.v`、`.vh`、`.sv`、`.svh` 都歸到 Verilog。標頭檔若只有一小段語法，Verible 可能無法單獨格式化。執行 testbench 和開波形是下一階段的功能。
+Winc 把 `.v`、`.vh`、`.sv`、`.svh` 都歸到 Verilog。標頭檔若只有一小段語法，Verible 可能無法單獨格式化。
+
+## 執行 testbench
+
+安裝 Icarus Verilog 與 Node.js，把 `iverilog`、`vvp` 和 `node` 加到 `PATH`。開啟 testbench，在指令面板執行「Verilog：執行目前的 testbench」，確認後就會開始編譯和模擬。成功時會跳出輸出視窗。編譯失敗時，可從「問題」面板跳到錯誤位置。
+
+若 testbench 需要其他模組，在 testbench 同一層放一個 `iverilog.f`，用 Icarus 的命令檔格式列出相依檔案。路徑從 testbench 所在的資料夾算起，目前開啟的 testbench 會自動加入編譯。若需要指定頂層模組，可在清單中用 `-s` 指定。
+
+模擬會在 testbench 所在的資料夾執行。`$dumpfile` 等系統任務可能寫入檔案，請執行你信任的 testbench。編譯與模擬各自最多執行 30 秒。

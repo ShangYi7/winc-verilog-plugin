@@ -4,10 +4,10 @@
   "type": "declarative",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
-  "description": "Verilog 格式化、即時語法診斷與編譯檢查。",
+  "description": "Verilog ???????????????? testbench ???",
   "permissions": [
     {
       "kind": "process",
@@ -20,6 +20,14 @@
     {
       "kind": "process",
       "command": "iverilog"
+    },
+    {
+      "kind": "process",
+      "command": "node"
+    },
+    {
+      "kind": "process",
+      "command": "vvp"
     }
   ],
   "contributes": {
@@ -76,6 +84,50 @@
             "url": "https://steveicarus.github.io/iverilog/"
           }
         ]
+      },
+      {
+        "id": "run-testbench",
+        "title": "Verilog?????? testbench",
+        "command": "node",
+        "args": [
+          "${plugin:dir}/run-testbench.mjs",
+          "${file:path}"
+        ],
+        "cwd": "${file:dir}",
+        "shell": false,
+        "in": "background",
+        "save": "file",
+        "output": "popup",
+        "when": {
+          "extensions": [
+            "v",
+            "sv"
+          ]
+        },
+        "confirm": "?????? testbench ?????????????????????????",
+        "requires": [
+          {
+            "program": "node",
+            "message": "??? Node.js ?? node ?? PATH?",
+            "url": "https://nodejs.org/"
+          },
+          {
+            "program": "iverilog",
+            "message": "??? Icarus Verilog ?? iverilog ?? PATH?",
+            "url": "https://steveicarus.github.io/iverilog/"
+          },
+          {
+            "program": "vvp",
+            "message": "?? Icarus Verilog ??? vvp ?? PATH?",
+            "url": "https://steveicarus.github.io/iverilog/"
+          }
+        ],
+        "problemPattern": {
+          "regexp": "^(.+?):([0-9]+):\\s*(.*\\S)\\s*$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
       }
     ]
   }
