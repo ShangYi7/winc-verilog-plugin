@@ -1,0 +1,82 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "shangyi7.verilog",
+  "name": "verilog",
+  "version": "0.1.0",
+  "winc": ">=0.4.0,<0.5.0",
+  "license": "LicenseRef-AllRightsReserved",
+  "description": "Verilog 格式化、即時語法診斷與編譯檢查。",
+  "permissions": [
+    {
+      "kind": "process",
+      "command": "verible-verilog-format"
+    },
+    {
+      "kind": "process",
+      "command": "verible-verilog-ls"
+    },
+    {
+      "kind": "process",
+      "command": "iverilog"
+    }
+  ],
+  "contributes": {
+    "formatters": [
+      {
+        "language": "verilog",
+        "command": "verible-verilog-format --failsafe_success=false -"
+      }
+    ],
+    "languageServers": [
+      {
+        "language": "verilog",
+        "command": "verible-verilog-ls",
+        "rootMarkers": [
+          {
+            "files": [
+              "verible.filelist"
+            ],
+            "pick": "nearest"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "check-module",
+        "title": "Verilog：檢查目前檔案",
+        "command": "iverilog",
+        "args": [
+          "-g2012",
+          "-tnull",
+          "${file:path}"
+        ],
+        "cwd": "${file:dir}",
+        "shell": false,
+        "in": "background",
+        "save": "file",
+        "when": {
+          "extensions": [
+            "v",
+            "sv"
+          ]
+        },
+        "problemPattern": {
+          "regexp": "^(.+?):([0-9]+):\\s*(.*\\S)\\s*$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        },
+        "requires": [
+          {
+            "program": "iverilog",
+            "message": "請安裝 Icarus Verilog，並將執行檔資料夾加到 PATH。",
+            "url": "https://steveicarus.github.io/iverilog/"
+          }
+        ]
+      }
+    ]
+  }
+}
