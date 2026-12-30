@@ -32,12 +32,14 @@
   - plugins/verilog/snippets/verilog.json
   - plugins/verilog/completion.mjs
   - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
   - plugins/verilog/CHANGELOG.md
   - tests/completion-and-syntax.test.mjs
   - tests/preprocessor.test.mjs
   - tests/ctags.test.mjs
   - tests/linter-and-formatter.test.mjs
   - tests/waveform-router-and-doctor.test.mjs
+  - tests/plugin-e2e.test.mjs
 
 ## 2026-12-30（0.14.0）
 

@@ -1,6 +1,46 @@
 # verilog
 
-在 Winc 編輯 Verilog 和 SystemVerilog 時提供打字自動補全與程式碼片段、格式化、即時診斷，也能用 Icarus Verilog 檢查、模擬與檢視波形。
+在 Winc 編輯 Verilog、SystemVerilog、Verilog-AMS、VHDL、Tcl 與約束／清單檔案時，提供多語言語法高亮、完整標準保留字與符號補全、程式碼片段、前處理器非作用區域淡化、Universal Ctags 導覽與模組實例化、多 Linter 即時／手動診斷、多 Formatter 格式化、多外部 LSP 整合、VCD 內建／外部波形檢視、模擬刺激編輯、testbench 執行與只讀環境診斷（Doctor）。
+
+## 語法高亮與副檔名
+
+- **內建語言沿用與擴充**：Verilog / SystemVerilog（`.v`、`.vh`、`.vl`、`.sv`、`.svh`、`.svp`）、VHDL（`.vhd`、`.vhdl`）、Tcl（`.tcl`、`.tk`、`.do`）。
+- **插件原創 Winc `.syntax` 語法定義**：Verilog-AMS（`.vams`、`.va`）、UCF（`.ucf`）、SDC（`.sdc`）、XDC（`.xdc`）、UPF（`.upf`）、Verilog filelist（`.f`、`.fl`、`.flist`、`verible.filelist`、`iverilog.f`）。
+
+## 完整標準保留字補全與程式碼片段
+
+- 依副檔名嚴格分流保留字表：`.v`／`.vh`／`.vl` 涵蓋完整 IEEE 1364-2005 保留字（不混入 SystemVerilog 專屬字）；`.sv`／`.svh`／`.svp` 涵蓋完整 IEEE 1800-2017 SystemVerilog 保留字；`.vams`／`.va` 涵蓋 Verilog-AMS 保留字。
+- 輸入前綴（如 `ass`）時優先提示純關鍵字（`assign`），接受後將 `ass` 完整替換為 `assign`，不重複前綴也不誤展開模板；指令模板（如 `assign_stmt`、`always_pos`、`always_ff_blk`）另以清楚名稱呈現。
+- 靜態程式碼片段涵蓋 Verilog（`snippets/verilog.json`）與 Verilog-AMS（`snippets/verilog-ams.json`），SystemVerilog 專屬模板依副檔名由補全引擎動態提供。
+
+## 前處理器巨集與非作用區域淡化
+
+- 於插件設定 `defines`（例如 `SIMULATION=1, DEBUG`）或專案 `winc-verilog.json` 的 `defines`，結合檔案內的 `` `define ``／`` `undef ``，自動計算巢狀 `` `ifdef / `ifndef / `elsif / `else / `endif `` 的未啟用區塊。
+- 透過 Winc 原生 `winc/setColors` 與 `winc/setDecorations` 即時淡化非作用區域並標示未啟用原因，可由 `preprocessorHighlight` 設定開關。
+
+## Universal Ctags 符號導覽與模組實例化
+
+- 需安裝 [Universal Ctags](https://ctags.io/) 並設於 `PATH`（或於 `ctagsPath` 指定路徑）。
+- **跨檔補全**：自動將工作區 Ctags 符號納入補全候選。
+- **編輯器選單入口**：「Verilog：前往文件符號（Ctags）」、「Verilog：查看游標處符號資訊（Hover / Ctags）」、「Verilog：跳轉到符號定義（Ctags）」、「Verilog：預覽符號定義（Peek / Ctags）」及「Verilog：選擇模組並插入實例（Ctags）」（支援 ANSI 與非 ANSI 埠口解析，以 snippet 插入具名參數與具名埠口連線）。
+
+## 多 Linter 與多 Formatter
+
+- **可選 Linter**（設定 `linter`）：`iverilog`、`verilator`、`modelsim`（`vlog`）、`xvlog`（Vivado）、`slang`、`verible`（`verible-verilog-lint`）或 `none`。可設定開檔（`lintOnOpen`）、儲存（`lintOnSave`）自動執行，亦可透過「Verilog：立即執行 Linter 檢查」手動重跑；支援 `includeDirs`、巨集與安全參數過濾，`xvlog`／`vlog` 自動於獨立暫存目錄執行並清理。
+- **可選 Formatter**（設定 `formatter`）：`verible-verilog-format`、`verilog-format` 或 `istyle`（`iStyle`），透過 Winc 原生 `main.formatting` 支援格式化文件與儲存時格式化。
+
+## 多外部語言伺服器（LSP）
+
+- 可於設定分別選擇：`languageServer`（`verible-verilog-ls`、`svls`、`veridian`、`hdl_checker`、`none`）、`vhdlLanguageServer`（`vhdl_ls`、`hdl_checker`、`none`）與 `tclLanguageServer`（`tclsp`、`none`）。
+
+## VCD 內建與外部波形檢視器
+
+- 設定 `waveformViewer` 支援 `auto`（本機 ≤ 16 MiB VCD 使用內建互動分頁，FST 或超大 VCD 自動改用外部檢視器）、`builtin`、`surfer`、`gtkwave`、`custom`（搭配 `externalWaveformViewerPath`）。
+- 提供「Verilog：開啟波形（依設定自動選擇）」、「Verilog：使用內建波形檢視器開啟」、「Verilog：使用外部波形檢視器開啟」，內建波形分頁亦提供「外部檢視器」一鍵切換按鈕。
+
+## 環境診斷（Doctor）
+
+- 透過「Verilog：執行環境診斷（Doctor）」或開啟「Verilog 環境診斷 (Doctor)」頁面，以**嚴格只讀模式**檢查全部外部工具、Universal Ctags、WSL、`winc-verilog.json`、`includeDirs` 與目前設定摘要，絕不建立或修改任何 HDL 檔案。
 
 ## 安裝
 
