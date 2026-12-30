@@ -22,7 +22,7 @@ const TOOL_CATALOG = [
   { id: "veridian", category: "語言伺服器", command: "veridian", versionArgs: ["--version"] },
   { id: "hdl_checker", category: "語言伺服器", command: "hdl_checker", versionArgs: ["--version"] },
   { id: "vhdl_ls", category: "語言伺服器", command: "vhdl_ls", versionArgs: ["--version"] },
-  { id: "tclsp", category: "語言伺服器", command: "tclsp", versionArgs: ["--version"] },
+  { id: "tclsp", category: "語言伺服器", command: "tclsp", versionArgs: ["--help"] },
   { id: "surfer", category: "波形檢視器", command: "surfer", versionArgs: ["--version"] },
   { id: "gtkwave", category: "波形檢視器", command: "gtkwave", versionArgs: ["--version"] },
 ];

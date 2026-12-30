@@ -2,6 +2,10 @@
 
 ## 2026-12-30（開發中）
 
+- 依真實工具實測結果修正 `hdl_checker`、`tclsp` 與 `verilog-format` 整合細節：
+  - 於 `plugin.json` 移除 `hdl_checker` 無效的 `--lsp` 參數（實測 `hdl_checker 0.7.5` 預設即以 LSP stdio 啟動，傳入 `--lsp` 會回報 `unrecognized arguments`）。
+  - 於 `doctor.mjs` 將 `tclsp` 探測參數由 `--version` 修正為 `--help`（實測官方 `tclint` 提供的 `tclsp` 不接受 `--version`）。
+  - 於 `formatter.mjs` 支援 `verilog-format` 的 `formatterPath` 直接指向官方 `verilog-format.jar` 時自動透過 `java -jar` 執行（並維持暫存檔隔離不修改原檔）。
 - 修正重複補全模板並補齊 `auto` 波形模式 VaporView WCP 優先與回落內建：
   - 從 `snippets/verilog.json` 移除與 `completion.mjs` 重複的 `assign_stmt`、`always_pos`、`always_star`，消除實機補全彈窗出現重複模板項目，經真實隔離 Winc 0.4.0 GUI 實測確認 `.v` 與 `.sv` 輸入 `ass` 皆以 `assign` 藍色預選首列、按 `Enter` 精準替換，且未儲存自訂變數即時彈出與接受正常。
   - 於 `waveform-viewer-router.mjs` 與 `open-waveform.mjs` 新增 `probeWcpEndpoint` 與 `resolveWaveformViewer`，於 `auto` 模式下優先探測已設定且可用的 VaporView WCP v0 端點，不可用或載入失敗時自動回落至 Winc 內建 VCD 檢視器。

@@ -181,6 +181,21 @@ test("[模擬] 多 Formatter 轉接驗證（verible-verilog-format / verilog-for
   assert.equal(r2.text, expected);
   assert.equal(existsSync(capturedTmp), false, "verilog-format 暫存檔應已清除");
 
+  // 2b. verilog-format 指向官方 .jar 檔時自動以 java -jar 執行
+  const r2Jar = formatVerilogSource(src, { formatter: "verilog-format", formatterPath: "C:/tools/verilog-format.jar" }, {
+    filePath: "C:/proj/m.v",
+    runner: (cmd, args) => {
+      assert.equal(cmd, "java");
+      assert.equal(args[0], "-jar");
+      assert.equal(args[1], "C:/tools/verilog-format.jar");
+      assert.equal(args[2], "-f");
+      writeFileSync(args[3], expected, "utf8");
+      return { status: 0, stdout: "", stderr: "" };
+    },
+  });
+  assert.equal(r2Jar.ok, true);
+  assert.equal(r2Jar.text, expected);
+
   // 3. iStyle（模擬）
   const r3 = formatVerilogSource(src, { formatter: "istyle", formatterArguments: "--style=ansi" }, {
     runner: (cmd, args, input) => {

@@ -86,16 +86,20 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
     return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
   }
 
-  // verilog-format：採用暫存檔執行 `-f <tmp>`，避免直接改寫編輯器磁碟原檔
+  // verilog-format：採用暫存檔執行 `-f <tmp>`，避免直接改寫編輯器磁碟原檔；若路徑指向 .jar 則自動透過 java -jar 執行
   const tempDir = mkdtempSync(join(tmpdir(), "winc-vfmt-"));
   const ext = extname(options.filePath || "") || ".v";
   const tmpFile = join(tempDir, basename(options.filePath || `buffer${ext}`));
   try {
     writeFileSync(tmpFile, text, "utf8");
-    const args = ["-f", tmpFile, ...extraArgs];
-    const res = execFn(command, args, undefined, tempDir);
+    const isJar = /\.jar$/i.test(command);
+    const actualCmd = isJar ? "java" : command;
+    const args = isJar
+      ? ["-jar", command, "-f", tmpFile, ...extraArgs]
+      : ["-f", tmpFile, ...extraArgs];
+    const res = execFn(actualCmd, args, undefined, tempDir);
     if (res.error) {
-      return { ok: false, formatter, text, edits: [], error: `無法執行 ${command}：${res.error.message}` };
+      return { ok: false, formatter, text, edits: [], error: `無法執行 ${actualCmd}：${res.error.message}` };
     }
     if (res.status !== 0) {
       return { ok: false, formatter, text, edits: [], error: (res.stderr || `verilog-format 失敗（exit ${res.status}）`).trim() };

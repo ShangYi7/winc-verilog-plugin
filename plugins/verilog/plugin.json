@@ -334,7 +334,7 @@
           "Verible（verible-verilog-ls）",
           "svls",
           "Veridian（veridian）",
-          "HDL Checker（hdl_checker --lsp）",
+          "HDL Checker（hdl_checker）",
           "停用（none）"
         ]
       },
@@ -351,7 +351,7 @@
         ],
         "optionLabels": [
           "rust_hdl（vhdl_ls）",
-          "HDL Checker（hdl_checker --lsp）",
+          "HDL Checker（hdl_checker）",
           "停用（none）"
         ]
       },
@@ -553,9 +553,6 @@
       {
         "language": "verilog",
         "command": "hdl_checker",
-        "args": [
-          "--lsp"
-        ],
         "auto": false,
         "when": {
           "settings": {
@@ -584,9 +581,6 @@
       {
         "language": "vhdl",
         "command": "hdl_checker",
-        "args": [
-          "--lsp"
-        ],
         "auto": false,
         "when": {
           "settings": {
