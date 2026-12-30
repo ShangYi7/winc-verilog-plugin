@@ -1,0 +1,97 @@
+{
+  "Verilog-AMS Module": {
+    "prefix": "module_ams",
+    "body": [
+      "`include \"constants.vams\"",
+      "`include \"disciplines.vams\"",
+      "",
+      "module ${1:block_name} (${2:p}, ${3:n});",
+      "  inout ${2:p}, ${3:n};",
+      "  electrical ${2:p}, ${3:n};",
+      "  parameter real ${4:r} = ${5:1.0e3};",
+      "",
+      "  analog begin",
+      "    $0",
+      "  end",
+      "endmodule"
+    ],
+    "description": "建立 Verilog-AMS 類比模組框架"
+  },
+  "Analog Block": {
+    "prefix": "analog",
+    "body": [
+      "analog begin",
+      "  $0",
+      "end"
+    ],
+    "description": "Verilog-AMS analog 連續行為區塊"
+  },
+  "Branch Declaration": {
+    "prefix": "branch",
+    "body": "branch (${1:p}, ${2:n}) ${3:br};$0",
+    "description": "宣告兩節點之間的支路"
+  },
+  "Discipline Declaration": {
+    "prefix": "discipline",
+    "body": [
+      "discipline ${1:electrical};",
+      "  potential ${2:Voltage};",
+      "  flow      ${3:Current};",
+      "enddiscipline"
+    ],
+    "description": "宣告 Verilog-AMS discipline"
+  },
+  "Nature Declaration": {
+    "prefix": "nature",
+    "body": [
+      "nature ${1:Voltage};",
+      "  units      = \"${2:V}\";",
+      "  access     = ${3:V};",
+      "  abstol     = ${4:1e-6};",
+      "endnature"
+    ],
+    "description": "宣告 Verilog-AMS nature"
+  },
+  "Contribution Voltage": {
+    "prefix": "vcontrib",
+    "body": "V(${1:p}, ${2:n}) <+ ${3:expr};$0",
+    "description": "電壓支路貢獻敘述"
+  },
+  "Contribution Current": {
+    "prefix": "icontrib",
+    "body": "I(${1:p}, ${2:n}) <+ ${3:expr};$0",
+    "description": "電流支路貢獻敘述"
+  },
+  "Transition Filter": {
+    "prefix": "transition",
+    "body": "transition(${1:expr}, ${2:0}, ${3:1n}, ${4:1n})$0",
+    "description": "平滑轉換濾波器 transition()"
+  },
+  "Cross Event": {
+    "prefix": "cross",
+    "body": [
+      "@(cross(${1:V(in) - vth}, ${2:+1})) begin",
+      "  $0",
+      "end"
+    ],
+    "description": "零交越事件觸發 @(cross(...))"
+  },
+  "Timer Event": {
+    "prefix": "timer",
+    "body": [
+      "@(timer(${1:0}, ${2:period})) begin",
+      "  $0",
+      "end"
+    ],
+    "description": "週期計時器事件 @(timer(...))"
+  },
+  "Initial Step Event": {
+    "prefix": "initial_step",
+    "body": [
+      "@(initial_step) begin",
+      "  $0",
+      "end"
+    ],
+    "description": "模擬初始步事件 @(initial_step)"
+  }
+}

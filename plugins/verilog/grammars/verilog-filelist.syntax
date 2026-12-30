@@ -1,0 +1,30 @@
+language verilog-filelist
+name Verilog Filelist
+extensions f fl flist
+files verible.filelist iverilog.f
+comment line "//"
+comment block "/*" "*/"
+
+mode code
+  /[ \t]+/ skip
+  /\/\/.*/ comment
+  /#.*/ comment
+  /\/\*/ comment push block_comment
+  /"/ string push double_string
+  /\+(?:incdir|define|libext|liborder|librescan|mindelays|typdelays|maxdelays|nospecify|notimingchecks)\+/ keyword
+  /\+[A-Za-z0-9_.-]+\+?/ decorator
+  /-(?:f|F|v|y|I|D|s|c|g|o|u|l|L|W|E|P|sv|sv05|sv09|sv12|sv17|work|top|timescale|lint-only|Wall)\b/ keyword
+  /--[A-Za-z0-9_-]+/ property
+  /-[A-Za-z0-9_]+/ property
+  /\$\{[A-Za-z_][A-Za-z0-9_]*\}/ variable
+  /\$\([A-Za-z_][A-Za-z0-9_]*\)/ variable
+  /\$[A-Za-z_][A-Za-z0-9_]*/ variable
+  /[A-Za-z0-9_.:\/\\-]+\.(?:sv|svh|v|vh|vams|va|vhd|vhdl|f|fl|flist)\b/ string
+  /[0-9]+/ number
+
+mode block_comment kind comment
+  /\*\// comment pop
+
+mode double_string kind string
+  /\\./ escape
+  /"/ string pop

@@ -1,0 +1,48 @@
+language upf
+name UPF
+extensions upf
+comment line "#"
+name-sigils "$"
+indent-after "{["
+
+keywords keyword
+  if else elseif for foreach while switch break continue return proc
+  set unset global variable upvar namespace eval expr source
+  upf_version set_design_top set_scope load_upf save_upf
+  create_power_domain create_supply_port create_supply_net create_supply_set
+  connect_supply_net connect_supply_set set_domain_supply_net
+  create_power_switch map_power_switch
+  set_isolation set_isolation_control map_isolation_cell
+  set_level_shifter map_level_shifter_cell
+  set_retention set_retention_control set_retention_elements map_retention_cell
+  add_port_state add_pst_state create_pst add_power_state describe_state_transition
+  set_port_attributes set_design_attributes set_equivalent
+  associate_supply_set create_composite_domain create_logic_port create_logic_net
+  connect_logic_net bind_checker
+
+keywords type
+  ON OFF FULL_ON PARTIAL_ON UNDETERMINED NORMAL CORRUPT
+  high low both parent self automatic fanout
+  low_to_high high_to_low any
+  TRUE FALSE
+
+keywords builtin
+  find_objects get_supply_nets get_supply_ports get_power_domains
+  list lindex llength lappend lrange lsearch lsort concat join split
+  string regexp regsub format puts
+
+mode code
+  /[ \t]+/ skip
+  /#.*/ comment
+  /"/ string push double_string
+  /-[A-Za-z_][A-Za-z0-9_-]*/ property
+  /\$[A-Za-z_][A-Za-z0-9_:]*/ variable
+  /\$\{[A-Za-z_][A-Za-z0-9_:]*\}/ variable
+  /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/ number
+  /[A-Za-z_][A-Za-z0-9_.:]*/ word
+
+mode double_string kind string
+  /\\./ escape
+  /\$[A-Za-z_][A-Za-z0-9_:]*/ variable
+  /\$\{[A-Za-z_][A-Za-z0-9_:]*\}/ variable
+  /"/ string pop

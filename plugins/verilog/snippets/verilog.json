@@ -77,10 +77,66 @@
     ],
     "description": "generate for 硬體產生區塊"
   },
-  "Assign": {
-    "prefix": "assign",
+  "Assign Statement Template": {
+    "prefix": "assign_stmt",
     "body": "assign ${1:lhs} = ${2:rhs};$0",
-    "description": "連續賦值敘述"
+    "description": "連續賦值敘述模板"
+  },
+  "Always Posedge": {
+    "prefix": "always_pos",
+    "body": [
+      "always @(posedge ${1:clk} or negedge ${2:rst_n}) begin",
+      "  if (!${2:rst_n}) begin",
+      "    ${3:q} <= ${4:0};",
+      "  end else begin",
+      "    $0",
+      "  end",
+      "end"
+    ],
+    "description": "正緣時脈與低態重置 always 區塊"
+  },
+  "Always Combinational": {
+    "prefix": "always_star",
+    "body": [
+      "always @(*) begin",
+      "  $0",
+      "end"
+    ],
+    "description": "組合邏輯 always @(*) 區塊"
+  },
+  "Module Template": {
+    "prefix": "module_tpl",
+    "body": [
+      "module ${1:mod_name} #(",
+      "  parameter ${2:WIDTH} = ${3:8}",
+      ") (",
+      "  input  wire ${4:clk},",
+      "  input  wire ${5:rst_n},",
+      "  output reg  [${2:WIDTH}-1:0] ${6:out}",
+      ");",
+      "  $0",
+      "endmodule"
+    ],
+    "description": "標準 Verilog 模組宣告模板"
+  },
+  "Testbench Template": {
+    "prefix": "tb_tpl",
+    "body": [
+      "`timescale 1ns / 1ps",
+      "",
+      "module ${1:tb_dut};",
+      "  reg clk = 0;",
+      "  always #5 clk = ~clk;",
+      "",
+      "  initial begin",
+      "    \\$dumpfile(\"${1:tb_dut}.vcd\");",
+      "    \\$dumpvars(0, ${1:tb_dut});",
+      "    $0",
+      "    #100 \\$finish;",
+      "  end",
+      "endmodule"
+    ],
+    "description": "基礎 Verilog testbench 模板"
   },
   "Localparam": {
     "prefix": "localparam",

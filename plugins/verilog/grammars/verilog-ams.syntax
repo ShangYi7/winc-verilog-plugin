@@ -1,0 +1,56 @@
+language verilog-ams
+name Verilog-AMS
+extensions vams va
+comment line "//"
+comment block "/*" "*/"
+indent-after "{(["
+
+keywords keyword
+  module endmodule macromodule primitive endprimitive config endconfig
+  discipline enddiscipline nature endnature connectmodule endconnectmodule
+  connectrules endconnectrules paramset endparamset
+  analog initial always generate endgenerate for while repeat forever
+  if else case casex casez default endcase begin end fork join
+  function endfunction task endtask specify endspecify table endtable
+  input output inout parameter localparam defparam genvar aliasparam
+  assign deassign force release disable wait event
+  posedge negedge edge or and nand nor xor xnor buf not
+  from exclude ground branch electrical kinematic rotational thermal
+  magnetic potential flow units access idt_nature ddt_nature abstol
+  domain continuous discrete driver_update net_resolution connect merged split
+
+keywords type
+  wire reg integer real realtime time string tri tri0 tri1 triand trior
+  wand wor supply0 supply1 wreal logic bit byte shortint int longint
+  electrical voltage current magnetic flux thermal temperature kinematic
+  position velocity acceleration force_t rotational angle omega torque
+
+keywords builtin
+  V I ddt idt idtmod absdelay transition slew laplace_zd laplace_zp
+  laplace_nd laplace_np zi_zd zi_zp zi_nd zi_np limexp white_noise
+  flicker_noise noise_table ac_stim analysis cross above timer
+  last_crossing initial_step final_step bound_step discontinuity
+  abs acos acosh asin asinh atan atan2 atanh ceil cos cosh exp floor
+  hypot ln log max min pow sin sinh sqrt tan tanh
+
+mode code
+  /[ \t]+/ skip
+  /\/\/.*/ comment
+  /\/\*/ comment push block_comment
+  /"/ string push double_string
+  /`[A-Za-z_][A-Za-z0-9_]*/ decorator
+  /\$[A-Za-z_][A-Za-z0-9_$]*/ builtin
+  /<(\+)/ keyword
+  /\d*'[sS]?[bB][01xXzZ_?]+/ number
+  /\d*'[sS]?[oO][0-7xXzZ_?]+/ number
+  /\d*'[sS]?[dD][0-9xXzZ_?]+/ number
+  /\d*'[sS]?[hH][0-9a-fA-FxXzZ_?]+/ number
+  /\d+(?:\.\d+)?(?:[eE][+-]?\d+)?[TGMKkmunpfa]?/ number
+  /[A-Za-z_][A-Za-z0-9_$]*/ word
+
+mode block_comment kind comment
+  /\*\// comment pop
+
+mode double_string kind string
+  /\\./ escape
+  /"/ string pop

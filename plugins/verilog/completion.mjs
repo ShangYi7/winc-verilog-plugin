@@ -20,10 +20,10 @@ export const KIND = {
 const MAX_ITEMS = 200;
 
 /**
- * 依文件路徑、URI 或檔名副檔名判斷語法方言（.v/.vh 為 verilog，.sv/.svh 為 systemverilog）。
- * 即使 Winc 將兩者皆標記為 language="verilog"，仍依副檔名嚴格區分。
+ * 依文件路徑、URI 或檔名副檔名判斷語法方言（.v/.vh/.vl 為 verilog，.sv/.svh/.svp 為 systemverilog，.vams/.va 為 verilog-ams）。
+ * 即使 Winc 將 .v 與 .sv 皆標記為 language="verilog"，仍依副檔名嚴格區分。
  * @param {{ path?: string, uri?: string, name?: string } | string | null | undefined} doc 文件資訊或路徑字串
- * @returns {"verilog" | "systemverilog"} 語法方言
+ * @returns {"verilog" | "systemverilog" | "verilog-ams"} 語法方言
  */
 export function detectDialect(doc) {
   const raw = typeof doc === "string"
@@ -31,12 +31,13 @@ export function detectDialect(doc) {
     : (doc?.path || doc?.uri || doc?.name || "");
   const cleaned = String(raw).replace(/[?#].*$/, "");
   const ext = extname(cleaned).toLowerCase();
-  if (ext === ".sv" || ext === ".svh") return "systemverilog";
+  if (ext === ".vams" || ext === ".va") return "verilog-ams";
+  if (ext === ".sv" || ext === ".svh" || ext === ".svp") return "systemverilog";
   return "verilog";
 }
 
-// Verilog-2001 與 SystemVerilog 共用關鍵字
-const VERILOG_KEYWORDS = [
+// IEEE 1364-2005 Verilog-2005 完整標準保留字表（含常見中文說明；未列說明者自動標示為標準保留字）
+const VERILOG_KEYWORD_DETAILS = new Map([
   ["module", "模組宣告"],
   ["endmodule", "結束模組"],
   ["input", "輸入埠"],
@@ -46,12 +47,14 @@ const VERILOG_KEYWORDS = [
   ["reg", "暫存器型別"],
   ["integer", "32 位元四態整數"],
   ["real", "雙精度浮點數"],
+  ["realtime", "浮點模擬時間"],
   ["time", "64 位元無號模擬時間"],
   ["signed", "有號修飾詞"],
   ["unsigned", "無號修飾詞"],
   ["parameter", "模組參數"],
   ["localparam", "區域常數"],
   ["assign", "連續賦值"],
+  ["deassign", "解除程序連續賦值"],
   ["always", "行為區塊"],
   ["initial", "模擬初始化區塊"],
   ["begin", "區塊開始"],
@@ -99,16 +102,61 @@ const VERILOG_KEYWORDS = [
   ["defparam", "覆寫參數（舊式）"],
   ["specify", "時序路徑區塊"],
   ["endspecify", "結束時序路徑區塊"],
+  ["specparam", "時序規格參數"],
+  ["primitive", "使用者自訂基本元件"],
+  ["endprimitive", "結束基本元件"],
+  ["table", "真值表開始"],
+  ["endtable", "結束真值表"],
+  ["config", "設計組態宣告"],
+  ["endconfig", "結束設計組態"],
+  ["uwire", "單驅動連線（Verilog-2005）"],
+]);
+
+// IEEE 1364-2005 完整 102 個保留字（按字母排序，供測試與補全共用）
+export const IEEE_1364_2005_KEYWORDS = [
+  "always", "and", "assign", "automatic", "begin", "buf", "bufif0", "bufif1",
+  "case", "casex", "casez", "cell", "cmos", "config", "deassign", "default",
+  "defparam", "design", "disable", "edge", "else", "end", "endcase", "endconfig",
+  "endfunction", "endgenerate", "endmodule", "endprimitive", "endspecify",
+  "endtable", "endtask", "event", "for", "force", "forever", "fork", "function",
+  "generate", "genvar", "highz0", "highz1", "if", "ifnone", "incdir", "include",
+  "initial", "inout", "input", "instance", "integer", "join", "large", "liblist",
+  "library", "localparam", "macromodule", "medium", "module", "nand", "negedge",
+  "nmos", "nor", "noshowcancelled", "not", "notif0", "notif1", "or", "output",
+  "parameter", "pmos", "posedge", "primitive", "pull0", "pull1", "pulldown",
+  "pullup", "pulsestyle_ondetect", "pulsestyle_onevent", "rcmos", "real",
+  "realtime", "reg", "release", "repeat", "rnmos", "rpmos", "rtran", "rtranif0",
+  "rtranif1", "scalared", "showcancelled", "signed", "small", "specify",
+  "specparam", "strong0", "strong1", "supply0", "supply1", "table", "task",
+  "time", "tran", "tranif0", "tranif1", "tri", "tri0", "tri1", "triand", "trior",
+  "trireg", "unsigned", "use", "uwire", "vectored", "wait", "wand", "weak0",
+  "weak1", "while", "wire", "wor", "xnor", "xor",
 ];
 
-// SystemVerilog 專屬關鍵字（僅於 .sv / .svh 顯示）
-const SV_ONLY_KEYWORDS = [
+// 核心高頻 RTL 關鍵字，在同前綴、同長度時優先於較冷門保留字（例如 .sv 中 assign 優先於 assert）
+const CORE_RTL_KEYWORDS = new Set([
+  "module", "endmodule", "input", "output", "inout", "wire", "reg", "logic",
+  "assign", "always", "always_ff", "always_comb", "always_latch", "initial",
+  "begin", "end", "if", "else", "case", "casez", "default", "endcase",
+  "for", "generate", "endgenerate", "genvar", "parameter", "localparam",
+  "function", "endfunction", "task", "endtask", "posedge", "negedge",
+  "typedef", "enum", "struct", "interface", "package", "import",
+]);
+
+const VERILOG_KEYWORDS = IEEE_1364_2005_KEYWORDS.map((w) => [
+  w,
+  VERILOG_KEYWORD_DETAILS.get(w) ?? "Verilog 標準保留字",
+]);
+
+// SystemVerilog 專屬保留字說明
+const SV_ONLY_KEYWORD_DETAILS = new Map([
   ["logic", "四態邏輯型別（SystemVerilog）"],
   ["bit", "二態位元型別（SystemVerilog）"],
   ["byte", "8 位元有號整數（SystemVerilog）"],
   ["shortint", "16 位元有號整數（SystemVerilog）"],
   ["int", "32 位元有號整數（SystemVerilog）"],
   ["longint", "64 位元有號整數（SystemVerilog）"],
+  ["shortreal", "單精度浮點數（SystemVerilog）"],
   ["always_ff", "時序邏輯區塊（SystemVerilog）"],
   ["always_comb", "組合邏輯區塊（SystemVerilog）"],
   ["always_latch", "鎖存器邏輯區塊（SystemVerilog）"],
@@ -140,6 +188,7 @@ const SV_ONLY_KEYWORDS = [
   ["class", "類別宣告（SystemVerilog）"],
   ["endclass", "結束類別（SystemVerilog）"],
   ["extends", "繼承類別（SystemVerilog）"],
+  ["implements", "實作介面類別（SystemVerilog）"],
   ["virtual", "虛擬修飾詞（SystemVerilog）"],
   ["extern", "外部實作宣告（SystemVerilog）"],
   ["pure", "純虛擬修飾詞（SystemVerilog）"],
@@ -169,13 +218,57 @@ const SV_ONLY_KEYWORDS = [
   ["endprogram", "結束測試程式區塊（SystemVerilog）"],
   ["timeunit", "時間單位宣告（SystemVerilog）"],
   ["timeprecision", "時間精度宣告（SystemVerilog）"],
+]);
+
+// IEEE 1800-2017 SystemVerilog 專屬新增保留字（僅於 .sv / .svh / .svp 顯示）
+export const IEEE_1800_2017_SV_ONLY_KEYWORDS = [
+  "accept_on", "alias", "always_comb", "always_ff", "always_latch", "assert",
+  "assume", "before", "bind", "bins", "binsof", "bit", "break", "byte",
+  "chandle", "checker", "class", "clocking", "const", "constraint", "context",
+  "continue", "cover", "covergroup", "coverpoint", "cross", "dist", "do",
+  "endchecker", "endclass", "endclocking", "endgroup", "endinterface",
+  "endpackage", "endprogram", "endproperty", "endsequence", "enum",
+  "eventually", "expect", "export", "extends", "extern", "final", "first_match",
+  "foreach", "forkjoin", "global", "iff", "ignore_bins", "illegal_bins",
+  "implements", "implies", "import", "inside", "int", "interconnect",
+  "interface", "intersect", "join_any", "join_none", "let", "local", "logic",
+  "longint", "matches", "modport", "nettype", "new", "nexttime", "null",
+  "package", "packed", "priority", "program", "property", "protected", "pure",
+  "rand", "randc", "randcase", "randsequence", "ref", "reject_on", "restrict",
+  "return", "s_always", "s_eventually", "s_nexttime", "s_until", "s_until_with",
+  "sequence", "shortint", "shortreal", "soft", "solve", "static", "string",
+  "strong", "struct", "super", "sync_accept_on", "sync_reject_on", "tagged",
+  "this", "throughout", "timeprecision", "timeunit", "type", "typedef", "union",
+  "unique", "unique0", "until", "until_with", "untyped", "var", "virtual",
+  "void", "wait_order", "weak", "wildcard", "with", "within",
 ];
 
-// Verilog (.v / .vh) 專用模板（不出現 logic / always_ff / always_comb / int 等 SV 語法）
+const SV_ONLY_KEYWORDS = IEEE_1800_2017_SV_ONLY_KEYWORDS.map((w) => [
+  w,
+  SV_ONLY_KEYWORD_DETAILS.get(w) ?? "SystemVerilog 標準保留字",
+]);
+
+// Verilog-AMS 專屬保留字（僅於 .vams / .va 顯示）
+export const VERILOG_AMS_ONLY_KEYWORDS = [
+  "abstol", "access", "aliasparam", "analog", "branch", "connect",
+  "connectmodule", "connectrules", "continuous", "ddt_nature", "discipline",
+  "discrete", "domain", "driver_update", "electrical", "endconnectmodule",
+  "endconnectrules", "enddiscipline", "endnature", "endparamset", "exclude",
+  "flow", "from", "ground", "idt_nature", "inf", "kinematic", "magnetic",
+  "merged", "nature", "net_resolution", "paramset", "potential", "rotational",
+  "split", "thermal", "units", "wreal",
+];
+
+const VERILOG_AMS_KEYWORDS = VERILOG_AMS_ONLY_KEYWORDS.map((w) => [
+  w,
+  "Verilog-AMS 類比混合訊號保留字",
+]);
+
+// Verilog (.v / .vh) 專用模板（使用清楚模板名稱，避免與純關鍵字混淆）
 const VERILOG_SNIPPETS = [
   [
     "module_v",
-    "module",
+    "module_tpl",
     "module ${1:module_name} (\n  input  wire ${2:clk},\n  input  wire ${3:rst_n},\n  $0\n);\n\nendmodule",
     "Verilog 模組宣告骨架",
   ],
@@ -198,20 +291,26 @@ const VERILOG_SNIPPETS = [
     "Verilog 組合邏輯區塊",
   ],
   [
+    "assign_v",
+    "assign_stmt",
+    "assign ${1:lhs} = ${2:rhs};$0",
+    "Verilog 連續賦值敘述模板",
+  ],
+  [
     "for_v",
-    "for",
+    "for_loop",
     "for (${1:i} = 0; ${1:i} < ${2:N}; ${1:i} = ${1:i} + 1) begin\n  $0\nend",
     "Verilog for 迴圈",
   ],
   [
     "function_v",
-    "function",
+    "function_tpl",
     "function [${1:7}:0] ${2:func_name};\n  input [${1:7}:0] ${3:a};\n  begin\n    $0\n  end\nendfunction",
     "Verilog 函式宣告",
   ],
   [
     "task_v",
-    "task",
+    "task_tpl",
     "task ${1:task_name};\n  input ${2:a};\n  begin\n    $0\n  end\nendtask",
     "Verilog 任務宣告",
   ],
@@ -223,11 +322,11 @@ const VERILOG_SNIPPETS = [
   ],
 ];
 
-// SystemVerilog (.sv / .svh) 專用模板
+// SystemVerilog (.sv / .svh) 專用模板（使用清楚模板名稱，避免與純關鍵字混淆）
 const SV_SNIPPETS = [
   [
     "module_sv",
-    "module",
+    "module_tpl",
     "module ${1:module_name} (\n  input  logic ${2:clk},\n  input  logic ${3:rst_n},\n  $0\n);\n\nendmodule",
     "SystemVerilog 模組宣告骨架",
   ],
@@ -239,63 +338,87 @@ const SV_SNIPPETS = [
   ],
   [
     "always_ff_blk",
-    "always_ff",
+    "always_ff_blk",
     "always_ff @(posedge ${1:clk} or negedge ${2:rst_n}) begin\n  if (!${2:rst_n}) begin\n    ${3:q} <= '0;\n  end else begin\n    $0\n  end\nend",
     "SystemVerilog 正緣時序邏輯區塊",
   ],
   [
     "always_comb_blk",
-    "always_comb",
+    "always_comb_blk",
     "always_comb begin\n  $0\nend",
     "SystemVerilog 組合邏輯區塊",
   ],
   [
     "always_latch_blk",
-    "always_latch",
+    "always_latch_blk",
     "always_latch begin\n  if (${1:en}) begin\n    $0\n  end\nend",
     "SystemVerilog 鎖存器邏輯區塊",
   ],
   [
+    "assign_sv",
+    "assign_stmt",
+    "assign ${1:lhs} = ${2:rhs};$0",
+    "SystemVerilog 連續賦值敘述模板",
+  ],
+  [
     "for_sv",
-    "for",
+    "for_loop",
     "for (int ${1:i} = 0; ${1:i} < ${2:N}; ${1:i}++) begin\n  $0\nend",
     "SystemVerilog for 迴圈",
   ],
   [
     "function_sv",
-    "function",
+    "function_tpl",
     "function automatic ${1:logic} ${2:func_name}(${3:input logic a});\n  $0\nendfunction",
     "SystemVerilog automatic 函式宣告",
   ],
   [
     "task_sv",
-    "task",
+    "task_tpl",
     "task automatic ${1:task_name}(${2:input logic a});\n  $0\nendtask",
     "SystemVerilog automatic 任務宣告",
   ],
   [
     "enum_sv",
-    "enum",
+    "enum_tpl",
     "typedef enum logic [${1:1}:0] {\n  ${2:IDLE},\n  ${3:RUN}\n} ${4:state_t};$0",
     "狀態機常用 typedef enum（SystemVerilog）",
   ],
   [
     "struct_sv",
-    "struct",
+    "struct_tpl",
     "typedef struct packed {\n  logic ${1:valid};\n  logic [${2:7}:0] ${3:data};\n} ${4:pkt_t};$0",
     "typedef struct packed 結構體（SystemVerilog）",
   ],
   [
     "interface_sv",
-    "interface",
+    "interface_tpl",
     "interface ${1:bus_if} (input logic ${2:clk});\n  $0\nendinterface",
     "SystemVerilog 介面宣告",
   ],
   [
     "package_sv",
-    "package",
+    "package_tpl",
     "package ${1:my_pkg};\n  $0\nendpackage",
     "SystemVerilog 套件宣告",
+  ],
+  [
+    "class_sv",
+    "class_tpl",
+    "class ${1:my_class};\n  $0\n  function new();\n  endfunction\nendclass",
+    "SystemVerilog 類別宣告",
+  ],
+  [
+    "assert_sv",
+    "assert_prop",
+    "assert property (@(posedge ${1:clk}) ${2:expr});$0",
+    "SystemVerilog 並發斷言屬性",
+  ],
+  [
+    "covergroup_sv",
+    "covergroup_tpl",
+    "covergroup ${1:cg} @(posedge ${2:clk});\n  coverpoint ${3:sig};\nendgroup$0",
+    "SystemVerilog 覆蓋率群組",
   ],
   [
     "tb",
@@ -996,12 +1119,18 @@ export function completionProvider(send) {
       }
     }
 
-    // 5c. 依副檔名區分的關鍵字（.v/.vh 僅 Verilog；.sv/.svh 含 SystemVerilog）
-    // 關鍵字排在模板之前，且同分時以字詞長度由短到長排序（確保 `always` 永遠排在 `always_comb`/`always_ff`/`always_pos` 之前）。
-    const keywords = isSv ? [...VERILOG_KEYWORDS, ...SV_ONLY_KEYWORDS] : VERILOG_KEYWORDS;
+    // 5c. 依副檔名區分的標準保留字（.v/.vh 僅 IEEE 1364-2005；.sv/.svh 含 IEEE 1800-2017；.vams/.va 含 Verilog-AMS）
+    // 關鍵字排在模板之前，且同分時以字詞長度由短到長排序（確保 `assign` / `always` 永遠排在模板之前）。
+    const isAms = dialect === "verilog-ams";
+    const keywords = isSv
+      ? [...VERILOG_KEYWORDS, ...SV_ONLY_KEYWORDS]
+      : isAms
+        ? [...VERILOG_KEYWORDS, ...VERILOG_AMS_KEYWORDS]
+        : VERILOG_KEYWORDS;
     for (const [word, detail] of keywords) {
       const score = matchScore(word, prefix);
       if (score === null) continue;
+      const tier = CORE_RTL_KEYWORDS.has(word) ? "0" : "1";
       const lenPad = String(word.length).padStart(3, "0");
       pushItem("2", score, {
         label: word,
@@ -1011,7 +1140,7 @@ export function completionProvider(send) {
         snippet: false,
         range,
         filterText: word,
-        sortText: `${score}2_${lenPad}_${word.toLowerCase()}`,
+        sortText: `${score}2_${tier}_${lenPad}_${word.toLowerCase()}`,
       }, `kw:${word}`);
     }
 

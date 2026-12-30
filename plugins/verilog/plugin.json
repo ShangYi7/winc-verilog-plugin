@@ -47,11 +47,13 @@
   "main": {
     "command": "node ${plugin:dir}/open-waveform.mjs",
     "documents": [
-      "verilog"
+      "verilog",
+      "verilog-ams"
     ],
     "completion": {
       "languages": [
-        "verilog"
+        "verilog",
+        "verilog-ams"
       ],
       "triggerCharacters": [
         ".",
@@ -73,10 +75,84 @@
     ]
   },
   "contributes": {
+    "languages": [
+      {
+        "language": "verilog",
+        "extensions": [
+          "vl",
+          "svp"
+        ]
+      },
+      {
+        "language": "tcl",
+        "extensions": [
+          "do"
+        ]
+      },
+      {
+        "id": "verilog-ams",
+        "name": "Verilog-AMS",
+        "extensions": [
+          "vams",
+          "va"
+        ],
+        "grammar": "grammars/verilog-ams.syntax"
+      },
+      {
+        "id": "ucf",
+        "name": "UCF",
+        "extensions": [
+          "ucf"
+        ],
+        "grammar": "grammars/ucf.syntax"
+      },
+      {
+        "id": "sdc",
+        "name": "SDC",
+        "extensions": [
+          "sdc"
+        ],
+        "grammar": "grammars/sdc.syntax"
+      },
+      {
+        "id": "xdc",
+        "name": "XDC",
+        "extensions": [
+          "xdc"
+        ],
+        "grammar": "grammars/xdc.syntax"
+      },
+      {
+        "id": "upf",
+        "name": "UPF",
+        "extensions": [
+          "upf"
+        ],
+        "grammar": "grammars/upf.syntax"
+      },
+      {
+        "id": "verilog-filelist",
+        "name": "Verilog Filelist",
+        "extensions": [
+          "f",
+          "fl",
+          "flist"
+        ],
+        "fileNames": [
+          "verible.filelist",
+          "iverilog.f"
+        ],
+        "grammar": "grammars/verilog-filelist.syntax"
+      }
+    ],
     "snippets": [
       {
         "language": "verilog",
         "path": "snippets/verilog.json"
+      },
+      {
+        "language": "verilog-ams",
+        "path": "snippets/verilog-ams.json"
       }
     ],
     "pages": [

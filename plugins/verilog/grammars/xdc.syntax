@@ -1,0 +1,52 @@
+language xdc
+name XDC
+extensions xdc
+comment line "#"
+name-sigils "$"
+indent-after "{["
+
+keywords keyword
+  if else elseif for foreach while switch break continue return proc
+  set unset global variable upvar namespace eval expr source
+  create_clock create_generated_clock set_clock_groups set_clock_latency
+  set_clock_uncertainty set_clock_transition set_clock_sense
+  set_input_delay set_output_delay set_max_delay set_min_delay
+  set_false_path set_multicycle_path set_disable_timing set_case_analysis
+  set_load set_input_transition set_max_fanout set_bus_skew
+  set_property reset_property get_property list_property
+  create_pblock add_cells_to_pblock resize_pblock remove_cells_from_pblock
+  create_macro update_macro delete_macros
+  create_debug_core set_debug_port connect_debug_port
+  set_system_jitter set_input_jitter set_external_delay
+  group_path current_design current_instance
+
+keywords type
+  PACKAGE_PIN IOSTANDARD SLEW DRIVE PULLUP PULLDOWN PULLTYPE KEEPER
+  DIFF_TERM DIFF_TERM_ADV ODT IOB BEL LOC PBLOCK
+  CLOCK_DEDICATED_ROUTE ASYNC_REG DONT_TOUCH MARK_DEBUG
+  CFGBVS CONFIG_VOLTAGE BITSTREAM
+  LVCMOS12 LVCMOS15 LVCMOS18 LVCMOS25 LVCMOS33 LVTTL LVDS LVDS_25 DIFF_HSTL_I
+  TRUE FALSE
+
+keywords builtin
+  all_clocks all_inputs all_outputs all_registers all_fanin all_fanout
+  get_clocks get_ports get_pins get_nets get_cells get_bels get_sites
+  get_tiles get_pblocks get_iobanks get_package_pins get_property
+  filter list lindex llength lappend lrange lsearch lsort concat join split
+  string regexp regsub format puts
+
+mode code
+  /[ \t]+/ skip
+  /#.*/ comment
+  /"/ string push double_string
+  /-[A-Za-z_][A-Za-z0-9_-]*/ property
+  /\$[A-Za-z_][A-Za-z0-9_:]*/ variable
+  /\$\{[A-Za-z_][A-Za-z0-9_:]*\}/ variable
+  /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/ number
+  /[A-Za-z_][A-Za-z0-9_.:]*/ word
+
+mode double_string kind string
+  /\\./ escape
+  /\$[A-Za-z_][A-Za-z0-9_:]*/ variable
+  /\$\{[A-Za-z_][A-Za-z0-9_:]*\}/ variable
+  /"/ string pop

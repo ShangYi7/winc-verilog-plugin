@@ -1,0 +1,34 @@
+language ucf
+name UCF
+extensions ucf
+comment line "#"
+ignore-case
+
+keywords keyword
+  NET INST PIN TIMEGRP TIMESPEC TNM TNM_NET TPSYNC TPTHRU
+  OFFSET IN OUT BEFORE AFTER VALID HIGH LOW RISING FALLING
+  FROM TO THRU PERIOD PRIORITY
+  CONFIG PROHIBIT AREA_GROUP RANGE GROUP COMP BEL LOC
+  IOSTANDARD SLEW DRIVE PULLUP PULLDOWN KEEPER
+  DIFF_TERM IN_TERM ODT VCCAUX_IO
+  TIG MAXDELAY MAXSKEW CLOCK_DEDICATED_ROUTE
+  FAST SLOW NODELAY IOB RLOC HU_SET U_SET
+  S SAVE KEEP LOCATE FEEDBACK
+
+keywords type
+  LVCMOS12 LVCMOS15 LVCMOS18 LVCMOS25 LVCMOS33 LVTTL
+  LVDS LVDS_25 LVDS_33 DIFF_SSTL15 SSTL15 SSTL18_I SSTL18_II
+  HSTL_I HSTL_II TMDS_33 PCI33_3
+  TRUE FALSE YES NO
+
+mode code
+  /[ \t]+/ skip
+  /#.*/ comment
+  /"/ string push double_string
+  /\d+(?:\.\d+)?\s*(?:ps|ns|us|ms|s|Hz|kHz|MHz|GHz|%)/ number
+  /\d+(?:\.\d+)?/ number
+  /[A-Za-z_][A-Za-z0-9_*?\/<>.-]*/ word
+
+mode double_string kind string
+  /\\./ escape
+  /"/ string pop
