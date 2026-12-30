@@ -1,4 +1,5 @@
 import test from "node:test";
+import { setLocale } from "../plugins/verilog/i18n.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,8 @@ import {
   sendWcpLoad,
 } from "../plugins/verilog/waveform-viewer-router.mjs";
 import { buildDoctorPageNodes, runDoctor } from "../plugins/verilog/doctor.mjs";
+
+setLocale("en-US");
 
 test("VCD 波形檢視器路由：自動選擇、強制內建、強制外部與失敗提示", () => {
   // 1. 本機小於 16 MiB 的 VCD 自動選內建
@@ -38,10 +41,10 @@ test("VCD 波形檢視器路由：自動選擇、強制內建、強制外部與�
   assert.equal(fst.command, "gtkwave");
 
   // 4. 強制內建但遇到 FST 應清楚報錯
-  assert.throws(() => chooseWaveformViewer("C:/sim/tb.fst", {}, { forceMode: "builtin" }), /僅支援 VCD/);
+  assert.throws(() => chooseWaveformViewer("C:/sim/tb.fst", {}, { forceMode: "builtin" }), /viewer supports VCD/);
 
   // 5. 強制外部但沒有任何外部工具應清楚報錯
-  assert.throws(() => chooseWaveformViewer("C:/sim/tb.vcd", {}, { forceMode: "external", probe: () => false }), /找不到可用的外部波形檢視器/);
+  assert.throws(() => chooseWaveformViewer("C:/sim/tb.vcd", {}, { forceMode: "external", probe: () => false }), /No external waveform viewer found/);
 
   // 6. [模擬] 啟動外部檢視器以非阻塞 detached + shell:false 執行
   let launchedArgs = null;
@@ -102,7 +105,7 @@ test("VaporView WCP v0 loopback 協定交握與 load 命令端對端驗證", asy
   // 3. 關閉伺服器後連線失敗應回報清楚錯誤
   const failRes = await sendWcpLoad("C:/sim/tb.vcd", { host: "127.0.0.1", port, timeoutMs: 1500 });
   assert.equal(failRes.ok, false);
-  assert.match(failRes.error, /無法連線 VaporView WCP/);
+  assert.match(failRes.error, /Could not connect to VaporView/);
 
   // 4. auto 模式：WCP 可用時優先選 VaporView，不可用時自動回落 Winc 內建檢視器
   const autoPreferWcp = await resolveWaveformViewer("C:/sim/tb.vcd", { waveformViewer: "auto", wcpPort: 54322 }, {
@@ -120,6 +123,7 @@ test("VaporView WCP v0 loopback 協定交握與 load 命令端對端驗證", asy
 });
 
 test("[真實環境] Doctor 檢查本機工具、WSL、includeDirs 與設定，且嚴格不修改任何 HDL 檔案", () => {
+  setLocale("zh-TW");
   const dir = mkdtempSync(join(tmpdir(), "winc-doctor-test-"));
   try {
     const incDir = join(dir, "inc");
@@ -166,6 +170,8 @@ test("[真實環境] Doctor 檢查本機工具、WSL、includeDirs 與設定，�
     assert.ok(report.includeChecks.some((c) => c.exists === true));
     assert.ok(report.includeChecks.some((c) => c.exists === false));
     assert.ok(report.findings.some((f) => f.includes("Include 目錄不存在")));
+    assert.deepEqual(report.projectFacts.topModules, ["counter"]);
+    assert.deepEqual(report.projectFacts.includeDirs, [incDir]);
 
     // 驗證 Winc Doctor 頁面節點可正確產生
     const nodes = buildDoctorPageNodes(report);

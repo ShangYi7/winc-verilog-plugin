@@ -1,3 +1,5 @@
+import { t } from "./i18n.mjs";
+import { detectProjectFacts } from "./auto-detect.mjs";
 import { closeSync, fstatSync, openSync, opendirSync, readSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, parse } from "node:path";
 
@@ -15,7 +17,7 @@ export function readVcd(path) {
   try {
     const info = fstatSync(fd);
     if (!info.isFile() || info.size > MAX_BYTES) {
-      throw new Error("這個預覽支援最大 16 MiB 的 VCD 檔。");
+      throw new Error(t("vcd.limit"));
     }
     const buffer = Buffer.alloc(info.size + 1);
     let count = 0;
@@ -24,7 +26,7 @@ export function readVcd(path) {
       if (!bytes) break;
       count += bytes;
     }
-    if (count > info.size) throw new Error("VCD 仍在寫入，請等模擬結束後再開啟。");
+    if (count > info.size) throw new Error(t("vcd.writing"));
     return buffer.toString("utf8", 0, count);
   } finally {
     closeSync(fd);
@@ -57,11 +59,11 @@ export function parseVcd(text) {
       while ((field = next()) !== undefined && field !== "$end") {
         if (fields.length < 8) fields.push(field);
       }
-      if (field === undefined) throw new Error("VCD 有未結束的宣告。");
+      if (field === undefined) throw new Error(t("vcd.declaration"));
       if (!inDefinitions) continue;
       switch (token) {
         case "$scope":
-          if (scopes.length >= 64) throw new Error("VCD 訊號階層超過預覽範圍。");
+          if (scopes.length >= 64) throw new Error(t("vcd.depth"));
           if (fields[1]) scopes.push(fields[1].slice(0, 120));
           break;
         case "$upscope":
@@ -93,7 +95,7 @@ export function parseVcd(text) {
     if (inDefinitions) continue;
     if (/^#\d+$/.test(token)) {
       const value = Number(token.slice(1));
-      if (!Number.isSafeInteger(value) || value < time) throw new Error("VCD 時間戳無效或超過可預覽範圍。");
+      if (!Number.isSafeInteger(value) || value < time) throw new Error(t("vcd.timestamp"));
       time = value;
       continue;
     }
@@ -107,16 +109,16 @@ export function parseVcd(text) {
     const entries = byId.get(vector ? next() : token.slice(1));
     if (!entries) continue;
     const value = (vector ? token.slice(1) : type).toLowerCase();
-    if (!/^[01xz]+$/.test(value)) throw new Error("VCD 包含無效的數位訊號值。");
+    if (!/^[01xz]+$/.test(value)) throw new Error(t("vcd.value"));
     const previous = entries.at(-1);
     if (previous?.time === time) {
       previous.value = value;
     } else if (previous?.value !== value) {
-      if (++changes > MAX_CHANGES) throw new Error("波形變化太密集，請縮短輸出區間後再預覽。");
+      if (++changes > MAX_CHANGES) throw new Error(t("vcd.density"));
       entries.push({ time, value });
     }
   }
-  if (inDefinitions || !signals.length) throw new Error("找不到可預覽的 VCD 數位訊號。");
+  if (inDefinitions || !signals.length) throw new Error(t("vcd.signals"));
   return { signals, end: time, timescale, omitted };
 }
 
@@ -125,23 +127,23 @@ export function parseVcd(text) {
  * @param {string | undefined} filePath Winc 傳入的檔案絕對路徑
  * @returns {string} VCD 檔案路徑
  */
-export function findWaveform(filePath) {
+export function findWaveform(filePath, options = {}) {
   if (!filePath || !isAbsolute(filePath)) {
-    throw new Error("請選擇已儲存的 Verilog 原始碼或波形檔。");
+    throw new Error(t("vcd.select_saved"));
   }
 
   const extension = extname(filePath).toLowerCase();
-  if (extension === ".fst") {
-    throw new Error("內建預覽支援 VCD。請將 testbench 的輸出改成 VCD，再執行模擬。");
+  if (extension === ".fst" && !options.allowFst) {
+    throw new Error(t("vcd.fst"));
   }
-  if (extension === ".vcd") {
+  if (extension === ".vcd" || extension === ".fst") {
     if (!statSync(filePath, { throwIfNoEntry: false })?.isFile()) {
-      throw new Error("找不到選取的波形檔。");
+      throw new Error(t("vcd.not_found"));
     }
     return filePath;
   }
   if (extension !== ".v" && extension !== ".sv") {
-    throw new Error("請選擇 Verilog 原始碼或 .vcd 波形檔。");
+    throw new Error(t("vcd.select_hdl"));
   }
 
   const { dir, name } = parse(filePath);
@@ -152,13 +154,14 @@ export function findWaveform(filePath) {
   try {
     for (let entry = directory.readSync(); entry; entry = directory.readSync()) {
       const waveform = parse(entry.name);
-      if (!entry.isFile() || waveform.ext.toLowerCase() !== ".vcd") continue;
+      const ext = waveform.ext.toLowerCase();
+      if (!entry.isFile() || (ext !== ".vcd" && !(options.allowFst && ext === ".fst"))) continue;
 
       if (first) multiple = true;
       first ??= entry.name;
       if (waveform.name === name) {
         if (matching) {
-          throw new Error("有多個同名波形檔。請在檔案樹對要看的 VCD 選擇「Verilog：開啟波形」。");
+          throw new Error(t("vcd.ambiguous_name"));
         }
         matching = entry.name;
       }
@@ -168,11 +171,15 @@ export function findWaveform(filePath) {
   }
 
   if (matching) return join(dir, matching);
+  const detected = detectProjectFacts(options.workspaceRoot || dir, filePath).waveforms.filter((path) =>
+    (options.allowFst || extname(path).toLowerCase() === ".vcd") && statSync(path, { throwIfNoEntry: false })?.isFile());
+  if (detected.length === 1) return detected[0];
   if (!first) {
-    throw new Error("這個資料夾裡沒有 .vcd。請先執行會輸出 VCD 的 testbench。");
+    if (detected.length > 1) throw new Error(t("vcd.ambiguous"));
+    throw new Error(t("vcd.none"));
   }
   if (multiple) {
-    throw new Error("這個資料夾裡有多個波形檔。請在檔案樹對要看的檔案選擇「Verilog：開啟波形」。");
+    throw new Error(t("vcd.ambiguous"));
   }
   return join(dir, first);
 }

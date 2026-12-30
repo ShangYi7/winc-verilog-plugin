@@ -7,7 +7,7 @@
   "version": "0.14.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
-  "description": "Verilog 自動補全、程式碼片段、格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
+  "description": "%plugin.description%",
   "permissions": [
     {
       "kind": "file",
@@ -127,6 +127,7 @@
       "verilog-ams"
     ],
     "completion": {
+      "transform": true,
       "languages": [
         "verilog",
         "verilog-ams"
@@ -145,12 +146,17 @@
       ]
     },
     "files": [
+      "i18n.mjs",
       "completion.mjs",
       "preprocessor.mjs",
       "ctags.mjs",
       "ctags-lsp.mjs",
       "linter.mjs",
       "formatter.mjs",
+      "builtin-formatter.mjs",
+      "auto-detect.mjs",
+      "snippets/verilog.json",
+      "snippets/verilog-ams.json",
       "waveform-viewer-router.mjs",
       "doctor.mjs",
       "waveform-data.mjs",
@@ -167,34 +173,42 @@
     "settings": [
       {
         "key": "defines",
-        "title": "前處理器巨集定義",
-        "description": "以逗號或空白分隔的巨集名稱（例如 SIMULATION=1, DEBUG），用於 `ifdef/`ifndef 非作用區域淡化與 Linter。",
+        "title": "%setting.defines.title%",
+        "description": "%setting.defines.desc%",
         "type": "string",
         "default": "",
         "placeholder": "SIMULATION=1, SYNTHESIS"
       },
       {
         "key": "preprocessorHighlight",
-        "title": "淡化非作用前處理器區域",
-        "description": "依設定巨集、winc-verilog.json 與檔內 `define/`undef 自動淡化未啟用的 `ifdef/`ifndef/`elsif/`else 區塊。",
+        "title": "%setting.preproc.title%",
+        "description": "%setting.preproc.desc%",
         "type": "boolean",
         "default": true
       },
       {
         "key": "ctagsPath",
-        "title": "Universal Ctags 路徑",
-        "description": "Universal Ctags 執行檔名稱或完整路徑（預設從 PATH 尋找 ctags）。",
+        "title": "%setting.ctagsPath.title%",
+        "description": "%setting.ctagsPath.desc%",
         "type": "string",
-        "default": "ctags",
+        "default": "",
         "placeholder": "ctags"
       },
       {
+        "key": "ctagsCompletion",
+        "title": "%setting.ctagsCompletion.title%",
+        "description": "%setting.ctagsCompletion.desc%",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "linter",
-        "title": "Linter 工具",
-        "description": "選擇用於開檔、儲存與手動檢查的 Verilog / SystemVerilog Linter。",
+        "title": "%setting.linter.title%",
+        "description": "%setting.linter.desc%",
         "type": "choice",
-        "default": "iverilog",
+        "default": "auto",
         "options": [
+          "auto",
           "none",
           "iverilog",
           "verilator",
@@ -204,82 +218,94 @@
           "verible"
         ],
         "optionLabels": [
-          "停用（none）",
-          "Icarus Verilog（iverilog）",
-          "Verilator（verilator）",
-          "ModelSim / Questa（vlog）",
-          "Vivado（xvlog）",
-          "Slang（slang）",
-          "Verible（verible-verilog-lint）"
+          "%setting.linter.auto%",
+          "%setting.linter.none%",
+          "%setting.linter.iverilog%",
+          "%setting.linter.verilator%",
+          "%setting.linter.modelsim%",
+          "%setting.linter.xvlog%",
+          "%setting.linter.slang%",
+          "%setting.linter.verible%"
         ]
       },
       {
         "key": "lintOnOpen",
-        "title": "開啟檔案時自動執行 Linter",
-        "description": "開啟 Verilog / SystemVerilog 檔案時自動以選定的 Linter 檢查並回報診斷。",
+        "title": "%setting.lintOnOpen.title%",
+        "description": "%setting.lintOnOpen.desc%",
         "type": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "lintOnSave",
-        "title": "儲存檔案時自動執行 Linter",
-        "description": "儲存 Verilog / SystemVerilog 檔案時自動以選定的 Linter 檢查並回報診斷。",
+        "title": "%setting.lintOnSave.title%",
+        "description": "%setting.lintOnSave.desc%",
         "type": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "includeDirs",
-        "title": "額外 Include 搜尋路徑",
-        "description": "以逗號或分號分隔的相對或絕對目錄，將併入 winc-verilog.json 的 includeDirs 傳給 Linter。",
+        "title": "%setting.includeDirs.title%",
+        "description": "%setting.includeDirs.desc%",
         "type": "string",
         "default": "",
         "placeholder": "include, rtl/inc"
       },
       {
         "key": "linterArguments",
-        "title": "Linter 額外安全參數",
-        "description": "傳遞給選定 Linter 的額外命令列旗標（以空白分隔，採非 shell 安全參數解析）。",
+        "title": "%setting.linterArgs.title%",
+        "description": "%setting.linterArgs.desc%",
         "type": "string",
         "default": "",
         "placeholder": "-Wall"
       },
       {
+        "key": "linterPath",
+        "title": "%setting.linterPath.title%",
+        "description": "%setting.linterPath.desc%",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "formatter",
-        "title": "格式化工具",
-        "description": "選擇用於 Verilog / SystemVerilog 的程式碼格式化工具。",
+        "title": "%setting.formatter.title%",
+        "description": "%setting.formatter.desc%",
         "type": "choice",
-        "default": "verible-verilog-format",
+        "default": "auto",
         "options": [
+          "auto",
+          "builtin",
           "verible-verilog-format",
           "verilog-format",
           "istyle"
         ],
         "optionLabels": [
-          "Verible（verible-verilog-format）",
-          "verilog-format",
-          "iStyle（iStyle）"
+          "%setting.formatter.auto%",
+          "%setting.formatter.builtin%",
+          "%setting.formatter.verible%",
+          "%setting.formatter.vfmt%",
+          "%setting.formatter.istyle%"
         ]
       },
       {
         "key": "formatterPath",
-        "title": "格式化工具路徑",
-        "description": "留空時依選定的格式化工具自動從 PATH 尋找。",
+        "title": "%setting.formatterPath.title%",
+        "description": "%setting.formatterPath.desc%",
         "type": "string",
         "default": "",
         "placeholder": "verible-verilog-format"
       },
       {
         "key": "formatterArguments",
-        "title": "格式化工具額外參數",
-        "description": "傳遞給選定格式化工具的額外安全參數（例如 --indentation_spaces=2 或 --style=ansi）。",
+        "title": "%setting.formatterArgs.title%",
+        "description": "%setting.formatterArgs.desc%",
         "type": "string",
         "default": "",
         "placeholder": "--indentation_spaces=2"
       },
       {
         "key": "waveformViewer",
-        "title": "VCD 波形檢視器",
-        "description": "開啟 VCD 波形時使用自動選擇、內建互動檢視器、VaporView（WCP v0）或外部檢視器。",
+        "title": "%setting.waveViewer.title%",
+        "description": "%setting.waveViewer.desc%",
         "type": "choice",
         "default": "auto",
         "options": [
@@ -291,18 +317,18 @@
           "custom"
         ],
         "optionLabels": [
-          "自動選擇（本機小檔內建、大檔/FST 用外部）",
-          "Winc 內建互動波形檢視器",
-          "VaporView（WCP v0 loopback）",
-          "Surfer（surfer）",
-          "GTKWave（gtkwave）",
-          "自訂外部檢視器"
+          "%setting.waveViewer.auto%",
+          "%setting.waveViewer.builtin%",
+          "%setting.waveViewer.vaporview%",
+          "%setting.waveViewer.surfer%",
+          "%setting.waveViewer.gtkwave%",
+          "%setting.waveViewer.custom%"
         ]
       },
       {
         "key": "wcpPort",
-        "title": "VaporView WCP 連接埠",
-        "description": "VaporView 或其他相容 WCP v0 波形檢視器的本機 127.0.0.1 連接埠（預設 54322）。",
+        "title": "%setting.wcpPort.title%",
+        "description": "%setting.wcpPort.desc%",
         "type": "number",
         "default": 54322,
         "min": 1024,
@@ -311,18 +337,18 @@
       },
       {
         "key": "externalWaveformViewerPath",
-        "title": "自訂外部波形檢視器路徑",
-        "description": "當波形檢視器設為自訂或工具不在 PATH 時指定執行檔路徑。",
+        "title": "%setting.extWavePath.title%",
+        "description": "%setting.extWavePath.desc%",
         "type": "string",
         "default": "",
         "placeholder": "gtkwave"
       },
       {
         "key": "languageServer",
-        "title": "Verilog / SystemVerilog 語言伺服器",
-        "description": "選擇要啟用的外部或內建語言伺服器（修改後於 Winc 設定生效）。",
+        "title": "%setting.lsp.title%",
+        "description": "%setting.lsp.desc%",
         "type": "choice",
-        "default": "verible-verilog-ls",
+        "default": "none",
         "options": [
           "verible-verilog-ls",
           "svls",
@@ -331,56 +357,56 @@
           "none"
         ],
         "optionLabels": [
-          "Verible（verible-verilog-ls）",
-          "svls",
-          "Veridian（veridian）",
-          "HDL Checker（hdl_checker）",
-          "停用（none）"
+          "%setting.lsp.verible%",
+          "%setting.lsp.svls%",
+          "%setting.lsp.veridian%",
+          "%setting.lsp.hdlchecker%",
+          "%setting.lsp.none%"
         ]
       },
       {
         "key": "vhdlLanguageServer",
-        "title": "VHDL 語言伺服器",
-        "description": "選擇 VHDL 使用的語言伺服器。",
+        "title": "%setting.vhdlLsp.title%",
+        "description": "%setting.vhdlLsp.desc%",
         "type": "choice",
-        "default": "vhdl_ls",
+        "default": "none",
         "options": [
           "vhdl_ls",
           "hdl_checker",
           "none"
         ],
         "optionLabels": [
-          "rust_hdl（vhdl_ls）",
-          "HDL Checker（hdl_checker）",
-          "停用（none）"
+          "%setting.vhdlLsp.vhdlls%",
+          "%setting.lsp.hdlchecker%",
+          "%setting.lsp.none%"
         ]
       },
       {
         "key": "tclLanguageServer",
-        "title": "Tcl / 約束檔語言伺服器",
-        "description": "選擇 Tcl、SDC、XDC、UPF 使用的語言伺服器。",
+        "title": "%setting.tclLsp.title%",
+        "description": "%setting.tclLsp.desc%",
         "type": "choice",
-        "default": "tclsp",
+        "default": "none",
         "options": [
           "tclsp",
           "none"
         ],
         "optionLabels": [
-          "tclsp",
-          "停用（none）"
+          "%setting.tclLsp.tclsp%",
+          "%setting.lsp.none%"
         ]
       },
       {
         "key": "useWsl",
-        "title": "透過 WSL 執行工具",
-        "description": "在 Windows 環境下允許 Doctor 與工具檢測檢查 WSL 內安裝的 EDA 工具。",
+        "title": "%setting.useWsl.title%",
+        "description": "%setting.useWsl.desc%",
         "type": "boolean",
         "default": false
       },
       {
         "key": "wslDistro",
-        "title": "WSL 發行版名稱",
-        "description": "留空時使用系統預設 WSL 發行版。",
+        "title": "%setting.wslDistro.title%",
+        "description": "%setting.wslDistro.desc%",
         "type": "string",
         "default": "",
         "placeholder": "Ubuntu"
@@ -397,7 +423,14 @@
       {
         "language": "tcl",
         "extensions": [
-          "do"
+          "do",
+          "tm"
+        ]
+      },
+      {
+        "language": "vhdl",
+        "extensions": [
+          "vho"
         ]
       },
       {
@@ -456,44 +489,28 @@
         "grammar": "grammars/verilog-filelist.syntax"
       }
     ],
-    "snippets": [
-      {
-        "language": "verilog",
-        "path": "snippets/verilog.json"
-      },
-      {
-        "language": "verilog-ams",
-        "path": "snippets/verilog-ams.json"
-      }
-    ],
     "pages": [
       {
         "id": "waveform",
-        "title": "Verilog 波形",
+        "title": "%page.waveform%",
         "opens": [
           "*.vcd"
         ]
       },
       {
         "id": "stimulus",
-        "title": "Verilog 模擬刺激",
+        "title": "%page.stimulus%",
         "opens": [
           "*.winc-stimulus.json"
         ]
       },
       {
         "id": "peek",
-        "title": "Verilog 定義預覽"
+        "title": "%page.peek%"
       },
       {
         "id": "doctor",
-        "title": "Verilog 環境診斷 (Doctor)"
-      }
-    ],
-    "formatters": [
-      {
-        "language": "verilog",
-        "command": "verible-verilog-format --failsafe_success=false -"
+        "title": "%page.doctor%"
       }
     ],
     "languageServers": [
@@ -625,12 +642,13 @@
     "commands": [
       {
         "id": "check-module",
-        "title": "Verilog：檢查專案或目前檔案",
+        "title": "%cmd.checkModule%",
         "command": "node",
         "args": [
           "${plugin:dir}/run-testbench.mjs",
           "${file:path}",
-          "--check"
+          "--check",
+          "${project:root}"
         ],
         "cwd": "${file:dir}",
         "shell": false,
@@ -651,23 +669,20 @@
         "requires": [
           {
             "program": "node",
-            "message": "請安裝 Node.js 並將 node 加到 PATH。",
+            "message": "%req.node%",
             "url": "https://nodejs.org/"
-          },
-          {
-            "program": "iverilog",
-            "message": "請安裝 Icarus Verilog，並將執行檔資料夾加到 PATH。",
-            "url": "https://steveicarus.github.io/iverilog/"
           }
         ]
       },
       {
         "id": "run-testbench",
-        "title": "Verilog：執行目前的 testbench",
+        "title": "%cmd.runTb%",
         "command": "node",
         "args": [
           "${plugin:dir}/run-testbench.mjs",
-          "${file:path}"
+          "${file:path}",
+          "--run",
+          "${project:root}"
         ],
         "cwd": "${file:dir}",
         "shell": false,
@@ -680,22 +695,12 @@
             "sv"
           ]
         },
-        "confirm": "要執行目前的 testbench 嗎？模擬可能在檔案所在的資料夾寫入波形或其他輸出。",
+        "confirm": "%cmd.runTb.confirm%",
         "requires": [
           {
             "program": "node",
-            "message": "請安裝 Node.js 並將 node 加到 PATH。",
+            "message": "%req.node%",
             "url": "https://nodejs.org/"
-          },
-          {
-            "program": "iverilog",
-            "message": "請安裝 Icarus Verilog 並將 iverilog 加到 PATH。",
-            "url": "https://steveicarus.github.io/iverilog/"
-          },
-          {
-            "program": "vvp",
-            "message": "請將 Icarus Verilog 附帶的 vvp 加到 PATH。",
-            "url": "https://steveicarus.github.io/iverilog/"
           }
         ],
         "problemPattern": {
@@ -709,7 +714,7 @@
     "menus": [
       {
         "command": "main:shangyi7.verilog.project-settings",
-        "title": "Verilog：建立或尋找專案設定",
+        "title": "%menu.projectSettings%",
         "where": [
           "file",
           "editor"
@@ -724,7 +729,7 @@
       },
       {
         "command": "main:shangyi7.verilog.edit-stimulus",
-        "title": "Verilog：編輯模擬刺激",
+        "title": "%menu.editStimulus%",
         "where": [
           "file",
           "editor"
@@ -739,7 +744,7 @@
       },
       {
         "command": "main:shangyi7.verilog.open-waveform",
-        "title": "Verilog：開啟波形（依設定自動選擇）",
+        "title": "%menu.openWaveAuto%",
         "where": [
           "file",
           "editor"
@@ -756,7 +761,7 @@
       },
       {
         "command": "main:shangyi7.verilog.open-waveform-builtin",
-        "title": "Verilog：使用內建波形檢視器開啟",
+        "title": "%menu.openWaveBuiltin%",
         "where": [
           "file",
           "editor"
@@ -772,7 +777,7 @@
       },
       {
         "command": "main:shangyi7.verilog.open-waveform-external",
-        "title": "Verilog：使用外部波形檢視器開啟",
+        "title": "%menu.openWaveExternal%",
         "where": [
           "file",
           "editor"
@@ -788,8 +793,8 @@
         }
       },
       {
-        "command": "main:shangyi7.verilog.run-doctor",
-        "title": "Verilog：執行環境診斷（Doctor）",
+        "command": "page:shangyi7.verilog.doctor",
+        "title": "%page.doctor%",
         "where": [
           "file",
           "folder",
@@ -801,7 +806,7 @@
       },
       {
         "command": "main:shangyi7.verilog.run-linter",
-        "title": "Verilog：立即執行 Linter 檢查",
+        "title": "%menu.runLinter%",
         "where": [
           "file",
           "editor"
@@ -820,7 +825,7 @@
       },
       {
         "command": "main:shangyi7.verilog.ctags-symbols",
-        "title": "Verilog：前往文件符號（Ctags）",
+        "title": "%menu.ctagsSymbols%",
         "where": [
           "editor",
           "selection"
@@ -841,7 +846,7 @@
       },
       {
         "command": "main:shangyi7.verilog.ctags-hover",
-        "title": "Verilog：查看游標處符號資訊（Hover / Ctags）",
+        "title": "%menu.ctagsHover%",
         "where": [
           "editor",
           "selection"
@@ -862,7 +867,7 @@
       },
       {
         "command": "main:shangyi7.verilog.ctags-goto-definition",
-        "title": "Verilog：跳轉到符號定義（Ctags）",
+        "title": "%menu.ctagsGoto%",
         "where": [
           "editor",
           "selection"
@@ -883,7 +888,7 @@
       },
       {
         "command": "main:shangyi7.verilog.ctags-peek-definition",
-        "title": "Verilog：預覽符號定義（Peek / Ctags）",
+        "title": "%menu.ctagsPeek%",
         "where": [
           "editor",
           "selection"
@@ -904,7 +909,7 @@
       },
       {
         "command": "main:shangyi7.verilog.ctags-instantiate-module",
-        "title": "Verilog：選擇模組並插入實例（Ctags）",
+        "title": "%menu.ctagsInst%",
         "where": [
           "editor",
           "selection"

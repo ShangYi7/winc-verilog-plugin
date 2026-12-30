@@ -1,74 +1,40 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { t } from "./i18n.mjs";
 import { parseConfiguredMacros } from "./preprocessor.mjs";
 import { loadProject, PROJECT_FILE } from "./project-settings.mjs";
+import { detectProjectFacts, detectSimulators, detectTool, probeWslDistros, resolveBestFormatter, resolveBestLinter } from "./auto-detect.mjs";
 
 const TOOL_CATALOG = [
-  { id: "node", category: "核心", command: "node", versionArgs: ["--version"], required: true },
-  { id: "ctags", category: "核心", command: "ctags", versionArgs: ["--version"], universalCheck: true },
-  { id: "iverilog", category: "模擬／Linter", command: "iverilog", versionArgs: ["-V"] },
-  { id: "vvp", category: "模擬／Linter", command: "vvp", versionArgs: ["-V"] },
-  { id: "verilator", category: "模擬／Linter", command: "verilator", versionArgs: ["--version"] },
-  { id: "modelsim", category: "模擬／Linter", command: "vlog", versionArgs: ["-version"] },
-  { id: "xvlog", category: "模擬／Linter", command: "xvlog", versionArgs: ["--version"] },
-  { id: "slang", category: "模擬／Linter", command: "slang", versionArgs: ["--version"] },
-  { id: "verible-lint", category: "模擬／Linter", command: "verible-verilog-lint", versionArgs: ["--version"] },
-  { id: "verible-format", category: "格式化", command: "verible-verilog-format", versionArgs: ["--version"] },
-  { id: "verilog-format", category: "格式化", command: "verilog-format", versionArgs: ["--version"] },
-  { id: "istyle", category: "格式化", command: "iStyle", versionArgs: ["--help"] },
-  { id: "verible-ls", category: "語言伺服器", command: "verible-verilog-ls", versionArgs: ["--version"] },
-  { id: "svls", category: "語言伺服器", command: "svls", versionArgs: ["--version"] },
-  { id: "veridian", category: "語言伺服器", command: "veridian", versionArgs: ["--version"] },
-  { id: "hdl_checker", category: "語言伺服器", command: "hdl_checker", versionArgs: ["--version"] },
-  { id: "vhdl_ls", category: "語言伺服器", command: "vhdl_ls", versionArgs: ["--version"] },
-  { id: "tclsp", category: "語言伺服器", command: "tclsp", versionArgs: ["--help"] },
-  { id: "surfer", category: "波形檢視器", command: "surfer", versionArgs: ["--version"] },
-  { id: "gtkwave", category: "波形檢視器", command: "gtkwave", versionArgs: ["--version"] },
+  { id: "node", categoryKey: "doctor.cat.core", command: "node" },
+  { id: "ctags", categoryKey: "doctor.cat.core", command: "ctags" },
+  { id: "iverilog", categoryKey: "doctor.cat.lint", command: "iverilog" },
+  { id: "vvp", categoryKey: "doctor.cat.lint", command: "vvp" },
+  { id: "verilator", categoryKey: "doctor.cat.lint", command: "verilator" },
+  { id: "modelsim", categoryKey: "doctor.cat.lint", command: "vlog" },
+  { id: "vsim", categoryKey: "doctor.cat.lint", command: "vsim" },
+  { id: "xvlog", categoryKey: "doctor.cat.lint", command: "xvlog" },
+  { id: "xsim", categoryKey: "doctor.cat.lint", command: "xsim" },
+  { id: "slang", categoryKey: "doctor.cat.lint", command: "slang" },
+  { id: "verible-lint", categoryKey: "doctor.cat.lint", command: "verible-verilog-lint" },
+  { id: "verible-format", categoryKey: "doctor.cat.format", command: "verible-verilog-format" },
+  { id: "verilog-format", categoryKey: "doctor.cat.format", command: "verilog-format" },
+  { id: "istyle", categoryKey: "doctor.cat.format", command: "iStyle" },
+  { id: "verible-ls", categoryKey: "doctor.cat.lsp", command: "verible-verilog-ls" },
+  { id: "svls", categoryKey: "doctor.cat.lsp", command: "svls" },
+  { id: "veridian", categoryKey: "doctor.cat.lsp", command: "veridian" },
+  { id: "hdl_checker", categoryKey: "doctor.cat.lsp", command: "hdl_checker" },
+  { id: "vhdl_ls", categoryKey: "doctor.cat.lsp", command: "vhdl_ls" },
+  { id: "tclsp", categoryKey: "doctor.cat.lsp", command: "tclsp" },
+  { id: "surfer", categoryKey: "doctor.cat.wave", command: "surfer" },
+  { id: "gtkwave", categoryKey: "doctor.cat.wave", command: "gtkwave" },
 ];
-
-function probeTool(command, versionArgs, execFn) {
-  const res = execFn(command, versionArgs);
-  if (res.error) {
-    return { available: false, version: "", error: res.error.code || res.error.message };
-  }
-  const combined = `${res.stdout || ""}\n${res.stderr || ""}`.trim();
-  const firstLine = combined.split(/\r?\n/).find((l) => l.trim())?.trim() || "";
-  return {
-    available: res.status === 0 || Boolean(firstLine),
-    version: firstLine.slice(0, 120),
-    raw: combined,
-  };
-}
-
-function defaultExec(cmd, args) {
-  return spawnSync(cmd, args, {
-    encoding: "utf8",
-    timeout: 4000,
-    windowsHide: true,
-    shell: false,
-  });
-}
 
 function probeWsl(settings, execFn) {
   if (process.platform !== "win32") {
-    return { platform: process.platform, available: false, distros: [], note: "非 Windows 系統，不需 WSL。" };
+    return { platform: process.platform, available: false, distros: [], note: t("doctor.wsl_non_win") };
   }
-  const res = execFn("wsl", ["--list", "--quiet"]);
-  if (res.error || res.status !== 0) {
-    return {
-      platform: "win32",
-      available: false,
-      distros: [],
-      note: res.error ? `未安裝或無法執行 wsl（${res.error.message}）` : "目前沒有可用的 WSL 發行版。",
-    };
-  }
-  // wsl --list --quiet 在 Windows 上可能輸出 UTF-16LE NUL 字元，先行去除
-  const cleaned = String(res.stdout || "").replace(/\u0000/g, "");
-  const distros = cleaned
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const { distros } = probeWslDistros({ exec: execFn });
   const selected = typeof settings.wslDistro === "string" && settings.wslDistro.trim()
     ? settings.wslDistro.trim()
     : (distros[0] || "");
@@ -79,8 +45,8 @@ function probeWsl(settings, execFn) {
     selectedDistro: selected,
     distros,
     note: distros.length
-      ? `偵測到 ${distros.length} 個 WSL 發行版（${distros.join(", ")}）`
-      : "未偵測到已安裝的 WSL 發行版。",
+      ? t("doctor.wsl_found", { count: distros.length, list: distros.join(", ") })
+      : t("doctor.wsl_none"),
   };
 }
 
@@ -93,26 +59,26 @@ function probeWsl(settings, execFn) {
 export function runDoctor(options = {}) {
   const settings = options.settings || {};
   const workspaceRoot = options.workspaceRoot || (options.activeFile ? dirname(options.activeFile) : "");
-  const execFn = options.exec || defaultExec;
+  const formatter = resolveBestFormatter(settings, { filePath: options.activeFile });
+  const linter = resolveBestLinter(settings);
+  const formatterTool = { "verible-verilog-format": "verible-format", "verilog-format": "verilog-format", istyle: "istyle" }[formatter.id];
+  const linterTool = linter.id === "verible" ? "verible-lint" : linter.id;
+  const explicitPaths = {
+    ctags: settings.ctagsPath,
+    [formatterTool]: settings.formatterPath,
+    [linterTool]: settings.linterPath,
+    surfer: settings.waveformViewer === "surfer" ? settings.externalWaveformViewerPath : "",
+    gtkwave: settings.waveformViewer === "gtkwave" ? settings.externalWaveformViewerPath : "",
+  };
 
   // 1. 檢查外部工具
   const tools = TOOL_CATALOG.map((entry) => {
-    let command = entry.command;
-    if (entry.id === "ctags" && typeof settings.ctagsPath === "string" && settings.ctagsPath.trim()) {
-      command = settings.ctagsPath.trim();
-    }
-    const info = probeTool(command, entry.versionArgs, execFn);
-    let note = info.available ? info.version : `未安裝或不在 PATH（${info.error || "not found"}）`;
-    let status = info.available ? "ok" : "missing";
-    if (entry.universalCheck && info.available && !/Universal Ctags/i.test(info.raw || "")) {
-      status = "warning";
-      note = `偵測到非 Universal Ctags（${info.version}），建議改裝 Universal Ctags`;
-    }
-    return { id: entry.id, category: entry.category, command, status, note };
+    const info = entry.id === linterTool && linter.inWsl ? linter : detectTool(entry.id, { explicitPath: explicitPaths[entry.id] });
+    return { id: entry.id, category: t(entry.categoryKey), command: entry.command, status: info.found ? "ok" : "missing", note: info.found ? info.command : "", source: info.source };
   });
 
   // 2. 檢查 WSL
-  const wsl = probeWsl(settings, execFn);
+  const wsl = probeWsl(settings, options.exec);
 
   // 3. 檢查專案設定、filelist 與 includeDirs（嚴格只讀）
   const configFiles = [];
@@ -127,7 +93,7 @@ export function runDoctor(options = {}) {
     }
   }
 
-  let projectStatus = { found: false, valid: true, path: "", message: "尚未偵測到 winc-verilog.json（將採單檔模式）。" };
+  let projectStatus = { found: false, valid: true, path: "", message: t("doctor.proj_none") };
   const includeChecks = [];
   const checkTarget = options.activeFile || (workspaceRoot ? join(workspaceRoot, "__probe__.v") : "");
   if (checkTarget) {
@@ -138,7 +104,10 @@ export function runDoctor(options = {}) {
           found: true,
           valid: true,
           path: proj.path,
-          message: `有效（${proj.sources.length} 份來源檔${proj.top ? `，top=${proj.top}` : ""}）`,
+          message: t("doctor.proj_valid", {
+            count: proj.sources.length,
+            top: proj.top ? `, top=${proj.top}` : "",
+          }),
         };
         for (let i = 0; i < (proj.options?.length ?? 0) - 1; i += 2) {
           if (proj.options[i] === "-I") {
@@ -169,33 +138,17 @@ export function runDoctor(options = {}) {
 
   // 4. 彙整設定檢查與建議
   const findings = [];
-  const toolById = new Map(tools.map((t) => [t.id, t]));
-  const selectedLinter = String(settings.linter || "iverilog");
-  const linterToolMap = {
-    iverilog: "iverilog",
-    verilator: "verilator",
-    modelsim: "modelsim",
-    xvlog: "xvlog",
-    slang: "slang",
-    verible: "verible-lint",
-  };
-  if (selectedLinter !== "none" && toolById.get(linterToolMap[selectedLinter])?.status !== "ok") {
-    findings.push(`目前選用的 Linter「${selectedLinter}」未在本機偵測到，請安裝該工具或於設定改選已安裝的 Linter（例如 iverilog）。`);
+  if (linter.id !== "none" && !linter.found) {
+    findings.push(t("doctor.finding_linter", { name: linter.id }));
   }
-  const selectedFormatter = String(settings.formatter || "verible-verilog-format");
-  const fmtToolMap = {
-    "verible-verilog-format": "verible-format",
-    "verilog-format": "verilog-format",
-    istyle: "istyle",
-  };
-  if (toolById.get(fmtToolMap[selectedFormatter])?.status !== "ok") {
-    findings.push(`目前選用的格式化工具「${selectedFormatter}」未在 PATH 中偵測到。`);
+  if (!formatter.found) {
+    findings.push(t("doctor.finding_formatter", { name: formatter.id }));
   }
   if (!projectStatus.valid) {
-    findings.push(`專案設定無效：${projectStatus.message}`);
+    findings.push(t("doctor.finding_project", { error: projectStatus.message }));
   }
   for (const inc of includeChecks) {
-    if (!inc.exists) findings.push(`Include 目錄不存在（${inc.source}）：${inc.path}`);
+    if (!inc.exists) findings.push(t("doctor.finding_include", { source: inc.source, path: inc.path }));
   }
 
   return {
@@ -203,20 +156,23 @@ export function runDoctor(options = {}) {
     workspaceRoot,
     activeFile: options.activeFile || "",
     tools,
+    simulators: detectSimulators(),
     wsl,
     configFiles,
+    projectFacts: detectProjectFacts(workspaceRoot, options.activeFile),
     projectStatus,
     includeChecks,
     configuredMacros,
     settingsSummary: {
-      linter: selectedLinter,
-      lintOnOpen: settings.lintOnOpen !== false,
-      lintOnSave: settings.lintOnSave !== false,
-      formatter: selectedFormatter,
+      linter: linter.id,
+      lintOnOpen: settings.lintOnOpen === true,
+      lintOnSave: settings.lintOnSave === true,
+      formatter: formatter.id,
+      lastFormatter: options.lastFormatter,
       waveformViewer: String(settings.waveformViewer || "auto"),
-      languageServer: String(settings.languageServer || "verible-verilog-ls"),
-      vhdlLanguageServer: String(settings.vhdlLanguageServer || "vhdl_ls"),
-      tclLanguageServer: String(settings.tclLanguageServer || "tclsp"),
+      languageServer: String(settings.languageServer || "none"),
+      vhdlLanguageServer: String(settings.vhdlLanguageServer || "none"),
+      tclLanguageServer: String(settings.tclLanguageServer || "none"),
       preprocessorHighlight: settings.preprocessorHighlight !== false,
     },
     findings,
@@ -229,56 +185,84 @@ export function runDoctor(options = {}) {
  * @returns {Array<object>} Winc render nodes
  */
 export function buildDoctorPageNodes(report) {
+  const settingLabel = (value) => ["auto", "builtin", "none"].includes(value) ? t(`doctor.mode.${value}`) : value;
   const nodes = [
-    { type: "heading", text: "Verilog 環境診斷（Doctor — 只讀模式）" },
-    { type: "text", text: `工作區：${report.workspaceRoot || "（未開啟資料夾）"}    │    不修改任何 HDL 檔案` },
-    { type: "box", direction: "row", children: [{ type: "button", id: "doctor-refresh", text: "重新檢查", primary: true }] },
+    { type: "heading", text: t("doctor.heading") },
+    { type: "text", text: t("doctor.workspace", { ws: report.workspaceRoot || t("doctor.no_ws") }) },
+    { type: "box", direction: "row", children: [{ type: "button", id: "doctor-refresh", text: t("doctor.refresh"), primary: true }] },
   ];
 
   if (report.findings.length) {
-    nodes.push({ type: "heading", text: "需要注意的項目" });
+    nodes.push({ type: "heading", text: t("doctor.findings") });
     for (const f of report.findings) {
       nodes.push({ type: "text", text: `• ${f}`, tone: "warning" });
     }
   } else {
-    nodes.push({ type: "text", text: "目前選用的工具與設定皆無異常。", tone: "success" });
+    nodes.push({ type: "text", text: t("doctor.all_ok"), tone: "success" });
   }
 
-  nodes.push({ type: "heading", text: "目前設定摘要" });
+  nodes.push({ type: "heading", text: t("doctor.settings") });
   nodes.push({
     type: "table",
-    head: [["項目", "目前值"]],
+    head: [[t("doctor.col.item"), t("doctor.col.value")]],
     body: [
-      ["Linter", `${report.settingsSummary.linter}（開檔：${report.settingsSummary.lintOnOpen ? "開" : "關"}／儲存：${report.settingsSummary.lintOnSave ? "開" : "關"}）`],
-      ["格式化工具", report.settingsSummary.formatter],
-      ["波形檢視器", report.settingsSummary.waveformViewer],
-      ["Verilog/SV LSP", report.settingsSummary.languageServer],
-      ["VHDL LSP", report.settingsSummary.vhdlLanguageServer],
-      ["Tcl/約束 LSP", report.settingsSummary.tclLanguageServer],
-      ["前處理器淡化", `${report.settingsSummary.preprocessorHighlight ? "啟用" : "停用"}（設定巨集：${report.configuredMacros.join(", ") || "無"}）`],
-      ["WSL 狀態", report.wsl.note],
-      ["專案設定", report.projectStatus.message],
+      [
+        t("doctor.row.linter"),
+        t("doctor.row.linter_val", {
+          linter: settingLabel(report.settingsSummary.linter),
+          open: report.settingsSummary.lintOnOpen ? t("doctor.on") : t("doctor.off"),
+          save: report.settingsSummary.lintOnSave ? t("doctor.on") : t("doctor.off"),
+        }),
+      ],
+      [t("doctor.row.formatter"), settingLabel(report.settingsSummary.formatter)],
+      ...(report.settingsSummary.lastFormatter ? [[t("doctor.row.last_formatter"), settingLabel(report.settingsSummary.lastFormatter)]] : []),
+      [t("doctor.row.wave"), settingLabel(report.settingsSummary.waveformViewer)],
+      [t("doctor.row.simulators"), report.simulators.filter((tool) => tool.found).map((tool) => tool.id).join(", ") || t("doctor.none")],
+      [t("doctor.row.v_lsp"), settingLabel(report.settingsSummary.languageServer)],
+      [t("doctor.row.vhdl_lsp"), settingLabel(report.settingsSummary.vhdlLanguageServer)],
+      [t("doctor.row.tcl_lsp"), settingLabel(report.settingsSummary.tclLanguageServer)],
+      [
+        t("doctor.row.preproc"),
+        t("doctor.row.preproc_val", {
+          state: report.settingsSummary.preprocessorHighlight ? t("doctor.enabled") : t("doctor.disabled"),
+          macros: report.configuredMacros.join(", ") || t("doctor.none"),
+        }),
+      ],
+      [t("doctor.row.wsl"), report.wsl.note],
+      [t("doctor.row.project"), report.projectStatus.message],
     ],
   });
 
+  nodes.push({ type: "heading", text: t("doctor.detected_project") });
+  nodes.push({
+    type: "table",
+    head: [[t("doctor.col.item"), t("doctor.col.value")]],
+    body: Object.entries(report.projectFacts).map(([key, values]) => [t(`doctor.project.${key}`), values.join("\n") || t("doctor.none")]),
+  });
+
   if (report.includeChecks.length) {
-    nodes.push({ type: "heading", text: "Include 搜尋路徑檢查" });
+    nodes.push({ type: "heading", text: t("doctor.includes") });
     nodes.push({
       type: "table",
-      head: [["來源", "狀態", "路徑"]],
-      body: report.includeChecks.map((inc) => [inc.source, inc.exists ? "存在" : "不存在", inc.path]),
+      head: [[t("doctor.col.source"), t("doctor.col.status"), t("doctor.col.path")]],
+      body: report.includeChecks.map((inc) => [
+        inc.source,
+        inc.exists ? t("doctor.exists.yes") : t("doctor.exists.no"),
+        inc.path,
+      ]),
     });
   }
 
-  nodes.push({ type: "heading", text: "外部工具檢查" });
+  nodes.push({ type: "heading", text: t("doctor.tools") });
   nodes.push({
     type: "table",
-    head: [["分類", "工具", "狀態", "版本／訊息"]],
-    body: report.tools.map((t) => [
-      t.category,
-      t.command,
-      t.status === "ok" ? "可用" : t.status === "warning" ? "警告" : "缺少",
-      t.note,
+    head: [[t("doctor.col.category"), t("doctor.col.tool"), t("doctor.col.status"), t("doctor.col.source"), t("doctor.col.path")]],
+    body: report.tools.map((item) => [
+      item.category,
+      item.command,
+      item.status === "ok" ? t("doctor.status.ok") : item.status === "warning" ? t("doctor.status.warning") : t("doctor.status.missing"),
+      t(`doctor.source.${item.source}`),
+      item.note,
     ]),
   });
 

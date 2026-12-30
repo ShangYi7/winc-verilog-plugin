@@ -3,6 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { parseSafeArgs } from "./linter.mjs";
+import { resolveBestFormatter } from "./auto-detect.mjs";
+import { formatVerilogBuiltin } from "./builtin-formatter.mjs";
+import { t } from "./i18n.mjs";
 
 const DEFAULT_COMMANDS = {
   "verible-verilog-format": "verible-verilog-format",
@@ -36,11 +39,24 @@ export function buildFullDocumentEdits(original, formatted) {
  * @returns {{ ok: boolean, formatter: string, text: string, edits: Array<object>, error?: string }}
  */
 export function formatVerilogSource(text, settings = {}, options = {}) {
-  const formatter = String(settings.formatter || "verible-verilog-format").toLowerCase();
+  const selection = resolveBestFormatter(settings, options);
+  const builtin = (fallbackFrom) => {
+    const formatted = formatVerilogBuiltin(text);
+    return { ok: true, formatter: "builtin", text: formatted, edits: buildFullDocumentEdits(text, formatted), fallbackFrom };
+  };
+  const formatter = selection.id;
+  if (formatter === "builtin") return builtin();
   const defaultCmd = DEFAULT_COMMANDS[formatter];
   if (!defaultCmd) {
-    return { ok: false, formatter, text, edits: [], error: `不支援的格式化工具：${formatter}` };
+    return { ok: false, formatter, text, edits: [], error: t("tool.unsupported_formatter", { formatter }) };
   }
+  const command = selection.command || defaultCmd;
+  const failed = (res) => {
+    if (selection.autoSelected && res.error) return builtin(formatter);
+    const detail = res.error?.message || String(res.stderr || "").trim() || String(res.status);
+    return { ok: false, formatter, text, edits: [], error: t("tool.format_error", { formatter, detail }) };
+  };
+  if (!selection.found && !options.runner) return failed({ error: new Error(t("simulation.tool_missing")) });
 
   let extraArgs;
   try {
@@ -49,7 +65,6 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
     return { ok: false, formatter, text, edits: [], error: err.message };
   }
 
-  const command = (typeof settings.formatterPath === "string" && settings.formatterPath.trim()) || defaultCmd;
   const execFn = options.runner || ((cmd, args, input, cwd) => spawnSync(cmd, args, {
     input,
     cwd,
@@ -63,12 +78,7 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
   if (formatter === "verible-verilog-format") {
     const args = ["--failsafe_success=false", ...extraArgs, "-"];
     const res = execFn(command, args, text, undefined);
-    if (res.error) {
-      return { ok: false, formatter, text, edits: [], error: `無法執行 ${command}：${res.error.message}` };
-    }
-    if (res.status !== 0) {
-      return { ok: false, formatter, text, edits: [], error: (res.stderr || `格式化失敗（exit ${res.status}）`).trim() };
-    }
+    if (res.error || res.status !== 0) return failed(res);
     const formatted = String(res.stdout ?? "");
     return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
   }
@@ -76,12 +86,7 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
   if (formatter === "istyle") {
     const args = [...extraArgs];
     const res = execFn(command, args, text, undefined);
-    if (res.error) {
-      return { ok: false, formatter, text, edits: [], error: `無法執行 ${command}：${res.error.message}` };
-    }
-    if (res.status !== 0) {
-      return { ok: false, formatter, text, edits: [], error: (res.stderr || `iStyle 格式化失敗（exit ${res.status}）`).trim() };
-    }
+    if (res.error || res.status !== 0) return failed(res);
     const formatted = String(res.stdout ?? "");
     return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
   }
@@ -98,14 +103,11 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
       ? ["-jar", command, "-f", tmpFile, ...extraArgs]
       : ["-f", tmpFile, ...extraArgs];
     const res = execFn(actualCmd, args, undefined, tempDir);
-    if (res.error) {
-      return { ok: false, formatter, text, edits: [], error: `無法執行 ${actualCmd}：${res.error.message}` };
-    }
-    if (res.status !== 0) {
-      return { ok: false, formatter, text, edits: [], error: (res.stderr || `verilog-format 失敗（exit ${res.status}）`).trim() };
-    }
+    if (res.error || res.status !== 0) return failed(res);
     const formatted = readFileSync(tmpFile, "utf8");
     return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
+  } catch (error) {
+    return failed({ error });
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

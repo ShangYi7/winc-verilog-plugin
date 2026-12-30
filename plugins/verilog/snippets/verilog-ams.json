@@ -15,34 +15,34 @@
       "  end",
       "endmodule"
     ],
-    "description": "建立 Verilog-AMS 類比模組框架"
+    "description": "Verilog-AMS analog module skeleton"
   },
   "Analog Block": {
-    "prefix": "analog",
+    "prefix": "analog_blk",
     "body": [
       "analog begin",
       "  $0",
       "end"
     ],
-    "description": "Verilog-AMS analog 連續行為區塊"
+    "description": "Verilog-AMS analog behavioral block"
   },
   "Branch Declaration": {
-    "prefix": "branch",
+    "prefix": "branch_decl",
     "body": "branch (${1:p}, ${2:n}) ${3:br};$0",
-    "description": "宣告兩節點之間的支路"
+    "description": "Declare a branch between two nodes"
   },
   "Discipline Declaration": {
-    "prefix": "discipline",
+    "prefix": "discipline_decl",
     "body": [
       "discipline ${1:electrical};",
       "  potential ${2:Voltage};",
       "  flow      ${3:Current};",
       "enddiscipline"
     ],
-    "description": "宣告 Verilog-AMS discipline"
+    "description": "Declare a Verilog-AMS discipline"
   },
   "Nature Declaration": {
-    "prefix": "nature",
+    "prefix": "nature_decl",
     "body": [
       "nature ${1:Voltage};",
       "  units      = \"${2:V}\";",
@@ -50,48 +50,68 @@
       "  abstol     = ${4:1e-6};",
       "endnature"
     ],
-    "description": "宣告 Verilog-AMS nature"
+    "description": "Declare a Verilog-AMS nature"
   },
   "Contribution Voltage": {
     "prefix": "vcontrib",
     "body": "V(${1:p}, ${2:n}) <+ ${3:expr};$0",
-    "description": "電壓支路貢獻敘述"
+    "description": "Voltage contribution statement"
   },
   "Contribution Current": {
     "prefix": "icontrib",
     "body": "I(${1:p}, ${2:n}) <+ ${3:expr};$0",
-    "description": "電流支路貢獻敘述"
+    "description": "Current contribution statement"
+  },
+  "Time Derivative": {
+    "prefix": "ddt_fn",
+    "body": "ddt(${1:expr})$0",
+    "description": "Time derivative operator ddt()"
+  },
+  "Time Integral": {
+    "prefix": "idt_fn",
+    "body": "idt(${1:expr}, ${2:0.0})$0",
+    "description": "Time integral operator idt()"
+  },
+  "Absolute Delay": {
+    "prefix": "absdelay_fn",
+    "body": "absdelay(${1:expr}, ${2:td})$0",
+    "description": "Continuous transport delay absdelay()"
   },
   "Transition Filter": {
-    "prefix": "transition",
+    "prefix": "transition_fn",
     "body": "transition(${1:expr}, ${2:0}, ${3:1n}, ${4:1n})$0",
-    "description": "平滑轉換濾波器 transition()"
+    "description": "Smooth transition filter transition()"
+  },
+  "Slew Rate Filter": {
+    "prefix": "slew_fn",
+    "body": "slew(${1:expr}, ${2:max_pos}, ${3:max_neg})$0",
+    "description": "Slew-rate limiter slew()"
   },
   "Cross Event": {
-    "prefix": "cross",
+    "prefix": "cross_ev",
     "body": [
       "@(cross(${1:V(in) - vth}, ${2:+1})) begin",
       "  $0",
       "end"
     ],
-    "description": "零交越事件觸發 @(cross(...))"
+    "description": "Zero-crossing event @(cross(...))"
   },
   "Timer Event": {
-    "prefix": "timer",
+    "prefix": "timer_ev",
     "body": [
       "@(timer(${1:0}, ${2:period})) begin",
       "  $0",
       "end"
     ],
-    "description": "週期計時器事件 @(timer(...))"
+    "description": "Periodic timer event @(timer(...))"
   },
   "Initial Step Event": {
-    "prefix": "initial_step",
+    "prefix": "initial_step_ev",
     "body": [
       "@(initial_step) begin",
       "  $0",
       "end"
     ],
-    "description": "模擬初始步事件 @(initial_step)"
+    "description": "Initial simulation step event @(initial_step)"
   }
 }

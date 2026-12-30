@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { loadProject } from "./project-settings.mjs";
 
 const DIRECTIVE_RE = /^([ \t]*)`(ifdef|ifndef|elsif|else|endif|define|undef)\b(.*)$/;
@@ -146,10 +147,10 @@ export function computeInactiveRegions(text, initialMacros = []) {
         const cond = directive === "ifdef" ? activeMacros.has(name) : !activeMacros.has(name);
         const branchActive = parentActive && cond;
         const reason = !parentActive
-          ? "外層條件未啟用"
+          ? t("preproc.parent_inactive")
           : directive === "ifdef"
-            ? `巨集 ${name || "?"} 未定義`
-            : `巨集 ${name || "?"} 已定義`;
+            ? t("preproc.undef", { name: name || "?" })
+            : t("preproc.defined", { name: name || "?" });
         stack.push({ parentActive, branchActive, branchTaken: branchActive, reason });
         if (!branchActive && parentActive) {
           closeBlock();
@@ -167,7 +168,7 @@ export function computeInactiveRegions(text, initialMacros = []) {
           top.branchTaken = true;
           closeBlock();
         } else if (top.parentActive) {
-          top.reason = top.branchTaken ? "先前分支已成立" : `巨集 ${name || "?"} 未定義`;
+          top.reason = top.branchTaken ? t("preproc.prev_taken") : t("preproc.undef", { name: name || "?" });
           closeBlock();
           currentBlock = { startLine: lineNum, endLine: lineNum, reason: top.reason };
         }
@@ -181,7 +182,7 @@ export function computeInactiveRegions(text, initialMacros = []) {
           top.branchTaken = true;
           closeBlock();
         } else if (top.parentActive) {
-          top.reason = "先前分支已成立";
+          top.reason = t("preproc.prev_taken");
           closeBlock();
           currentBlock = { startLine: lineNum, endLine: lineNum, reason: top.reason };
         }
@@ -210,7 +211,7 @@ export function computeInactiveRegions(text, initialMacros = []) {
       if (currentBlock) {
         currentBlock.endLine = lineNum;
       } else {
-        const reason = stack[stack.length - 1]?.reason ?? "非作用區域";
+        const reason = stack[stack.length - 1]?.reason ?? t("preproc.default_reason");
         currentBlock = { startLine: lineNum, endLine: lineNum, reason };
       }
     }
@@ -254,9 +255,9 @@ export function buildInactiveHighlightPayloads(doc, macros, options = {}) {
   const items = showAnnotations
     ? inactiveBlocks.slice(0, 200).map((blk) => ({
       line: blk.startLine,
-      text: `非作用區域（${blk.reason}）`,
+      text: t("preproc.inactive", { reason: blk.reason }),
       tone: "info",
-      tooltip: `前處理器條件未啟用：${blk.reason}`,
+      tooltip: t("preproc.tooltip", { reason: blk.reason }),
     }))
     : [];
 

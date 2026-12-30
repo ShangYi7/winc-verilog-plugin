@@ -120,6 +120,7 @@ test("[端對端主行程] 開檔淡化、真實 iverilog 診斷、輸入 ass �
   try {
     // 1. 初始化與開檔：觸發非作用區域淡化 + 真實 iverilog 自動 lint
     host.sendNotification("winc/initialize", {
+      locale: "zh-TW",
       workspace: { path: dir, remote: null },
       settings: { linter: "iverilog", lintOnOpen: true, preprocessorHighlight: true, waveformViewer: "auto" },
     });

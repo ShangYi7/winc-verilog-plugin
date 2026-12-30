@@ -4,6 +4,8 @@ import { completionProvider, KIND } from "./completion.mjs";
 import { buildDoctorPageNodes, runDoctor } from "./doctor.mjs";
 import { formatVerilogSource } from "./formatter.mjs";
 import { runLinter } from "./linter.mjs";
+import { clearAutoDetectCache, detectTool } from "./auto-detect.mjs";
+import { setLocale, t } from "./i18n.mjs";
 import {
   findSymbolDefinitions,
   formatHoverMarkdown,
@@ -32,6 +34,7 @@ const pendingRequests = new Map();
 let nextRequestId = 100000;
 let lastPeekData = null;
 let lastActiveFile = "";
+let lastFormatter;
 
 function send(message) {
   const payload = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -52,7 +55,7 @@ function requestHost(method, params = {}, timeoutMs = 15000) {
   return new Promise((resolvePromise, rejectPromise) => {
     const timer = setTimeout(() => {
       pendingRequests.delete(id);
-      rejectPromise(new Error(`Winc 請求 ${method} 逾時。`));
+      rejectPromise(new Error(t("msg.rpc_timeout", { method })));
     }, timeoutMs);
     pendingRequests.set(id, {
       resolve: (val) => { clearTimeout(timer); resolvePromise(val); },
@@ -66,7 +69,7 @@ let pluginSettings = {};
 let workspaceRoot = "";
 
 function getCtagsPath() {
-  return (typeof pluginSettings.ctagsPath === "string" && pluginSettings.ctagsPath.trim()) || "ctags";
+  return detectTool("ctags", { explicitPath: pluginSettings.ctagsPath }).command;
 }
 
 function mapCtagsKindToCompletionKind(kind) {
@@ -85,6 +88,7 @@ function mapCtagsKindToCompletionKind(kind) {
 
 let wsCtagsCache = { root: "", time: 0, symbols: [] };
 function getExternalCtagsSymbols(doc, dialect) {
+  if (pluginSettings.ctagsCompletion !== true) return [];
   const root = workspaceRoot || (doc?.path ? dirname(doc.path) : "");
   if (!root) return [];
   const now = Date.now();
@@ -144,7 +148,7 @@ function runLinterForFile(filePath, options = {}) {
   });
   if (!result.ok) {
     if (options.manual) {
-      notify("winc/notify", { message: result.error || "Linter 執行失敗。", kind: "error" });
+      notify("winc/notify", { message: result.error || t("msg.lint_failed", { error: result.linter }), kind: "error" });
     }
     return;
   }
@@ -153,8 +157,8 @@ function runLinterForFile(filePath, options = {}) {
     const count = result.files.reduce((acc, f) => acc + (f.items?.length || 0), 0);
     notify("winc/notify", {
       message: result.linter === "none"
-        ? "Linter 目前設為停用（none），已清除診斷。"
-        : `Linter（${result.linter}）檢查完成：共 ${count} 筆診斷。`,
+        ? t("msg.lint_disabled")
+        : t("msg.lint_done", { linter: result.linter, count }),
       kind: count > 0 ? "warning" : "info",
     });
   }
@@ -177,7 +181,7 @@ function loadTrace(state) {
       try {
         view = readView(state.path);
       } catch (error) {
-        state.message = `無法讀取檢視設定：${error.message}`;
+        state.message = t("wave.read_view_err", { error: error.message });
       }
     }
     state.trace = trace;
@@ -197,26 +201,26 @@ function loadTrace(state) {
 function render(tab, state) {
   const nodes = [];
   if (!state.trace) {
-    nodes.push({ type: "heading", text: "無法預覽波形" }, text(state.message), button("reload", "重新讀取"));
+    nodes.push({ type: "heading", text: t("wave.cant_preview") }, text(state.message), button("reload", t("wave.reload")));
   } else {
     const signals = visibleSignals(state);
     nodes.push(row([
-      button("zoom-in", "放大"), button("zoom-out", "縮小"), button("fit", "全覽"),
-      button("pan-left", "往前"), button("pan-right", "往後"), button("reload", "重新讀取"),
-      button("chooser", state.choose ? "收起訊號" : "選擇訊號"),
+      button("zoom-in", t("wave.zoom_in")), button("zoom-out", t("wave.zoom_out")), button("fit", t("wave.fit")),
+      button("pan-left", t("wave.pan_left")), button("pan-right", t("wave.pan_right")), button("reload", t("wave.reload")),
+      button("chooser", state.choose ? t("wave.choose_close") : t("wave.choose_open")),
     ]));
     nodes.push(row([
-      button("marker", `游標 ${state.marker}`),
-      button("clear-markers", "清除游標"),
+      button("marker", t("wave.cursor", { marker: state.marker })),
+      button("clear-markers", t("wave.clear_cursors")),
       {
         type: "select", id: "radix", kind: "dropdown",
-        options: ["二進位", "十六進位", "無號十進位", "有號十進位"],
+        options: [t("wave.radix.bin"), t("wave.radix.hex"), t("wave.radix.uint"), t("wave.radix.sint")],
         value: RADICES.indexOf(state.radix),
       },
-      button("snap", state.snap ? "吸附開" : "吸附關"),
-      button("grid", state.grid ? "格線開" : "格線關"),
-      button("save-view", "儲存檢視"),
-      button("open-external", "外部檢視器"),
+      button("snap", state.snap ? t("wave.snap_on") : t("wave.snap_off")),
+      button("grid", state.grid ? t("wave.grid_on") : t("wave.grid_off")),
+      button("save-view", t("wave.save_view")),
+      button("open-external", t("wave.external")),
     ]));
     const range = `${ticksLabel(state.trace, state.start)} – ${ticksLabel(state.trace, Math.min(state.stop, state.trace.end))}`;
     const position = (cursor) => cursor === null ? "—" : ticksLabel(state.trace, cursor);
@@ -226,11 +230,11 @@ function render(tab, state) {
     nodes.push(text(`${range}    │    ${marker}`));
     if (signals.length) {
       nodes.push({
-        type: "canvas", version: 1, id: "timing", label: "Verilog 波形時間軸",
+        type: "canvas", version: 1, id: "timing", label: t("wave.canvas_label"),
         height: Math.max(128, signals.length * 32), formats: ["rgbaBase64"],
       });
       nodes.push({
-        type: "table", head: [["軌道", "訊號", "A 數值", "B 數值"]],
+        type: "table", head: [[t("wave.col.track"), t("wave.col.signal"), t("wave.col.val_a"), t("wave.col.val_b")]],
         body: signals.map((signal, index) => [
           String(index + 1), signal.name,
           state.cursor === null ? "—" : valueAt(signal, state.cursor, state.radix),
@@ -238,12 +242,12 @@ function render(tab, state) {
         ]),
       });
     } else {
-      nodes.push({ type: "text", text: "選擇至少一條訊號來顯示波形。", muted: true });
+      nodes.push({ type: "text", text: t("wave.pick_one"), muted: true });
     }
     if (state.message) nodes.push(text(state.message));
     if (state.choose) {
-      nodes.push(text(`顯示 ${signals.length} / ${state.trace.signals.length} 條訊號${state.trace.omitted ? `，另有 ${state.trace.omitted} 條超過讀取上限` : ""}`));
-      nodes.push({ type: "input", id: "filter", placeholder: "搜尋訊號或階層名稱", value: state.filter });
+      nodes.push(text(t("wave.showing", { shown: signals.length, total: state.trace.signals.length, omitted: state.trace.omitted ? t("wave.omitted", { count: state.trace.omitted }) : "" })));
+      nodes.push({ type: "input", id: "filter", placeholder: t("wave.filter_ph"), value: state.filter });
       const order = [...state.selected];
       const query = state.filter.toLowerCase().trim();
       let found = false;
@@ -252,11 +256,11 @@ function render(tab, state) {
         found = true;
         const at = order.indexOf(index);
         const controls = [button(`signal-${index}`, `${at >= 0 ? `✓ ${at + 1}` : "＋"} ${signal.name.length > 65 ? "…" + signal.name.slice(-64) : signal.name}`)];
-        if (at > 0) controls.push(button(`up-${index}`, "上移"));
-        if (at >= 0 && at < order.length - 1) controls.push(button(`down-${index}`, "下移"));
+        if (at > 0) controls.push(button(`up-${index}`, t("wave.move_up")));
+        if (at >= 0 && at < order.length - 1) controls.push(button(`down-${index}`, t("wave.move_down")));
         nodes.push(row(controls));
       }
-      if (!found) nodes.push(text("沒有符合搜尋的訊號。"));
+      if (!found) nodes.push(text(t("wave.no_match")));
     }
   }
   notify("winc/render", { page: PAGE, tab, wide: true, nodes });
@@ -288,9 +292,9 @@ function clicked(tab, state, id) {
     else if (id === "save-view") {
       try {
         saveView(state);
-        state.message = "已儲存這份 VCD 的檢視設定。";
+        state.message = t("wave.saved_ok");
       } catch (error) {
-        state.message = `無法儲存檢視：${error.message}`;
+        state.message = t("wave.save_view_err", { error: error.message });
       }
     } else if (id === "open-external") {
       try {
@@ -298,12 +302,12 @@ function clicked(tab, state, id) {
         if (chosen.mode === "wcp") {
           state.message = chosen.reason;
           sendWcpLoad(state.path, { host: chosen.host, port: chosen.port }).then((res) => {
-            state.message = res.ok ? `已透過 WCP（${res.host}:${res.port}）載入波形。` : (res.error || "WCP 載入失敗。");
+            state.message = res.ok ? t("wave.wcp_ok", { host: res.host, port: res.port }) : (res.error || t("msg.wcp_failed"));
             render(tab, state);
           });
         } else {
           const launched = launchExternalWaveformViewer(chosen.command, state.path);
-          state.message = launched.ok ? `已使用外部檢視器 ${chosen.command} 開啟波形。` : (launched.error || "無法啟動外部檢視器。");
+          state.message = launched.ok ? t("wave.ext_ok", { cmd: chosen.command }) : (launched.error || t("msg.ext_viewer_failed"));
         }
       } catch (error) {
         state.message = error.message;
@@ -321,7 +325,7 @@ function clicked(tab, state, id) {
       if (index >= state.trace.signals.length) return;
       if (state.selected.has(index)) state.selected.delete(index);
       else if (state.selected.size < MAX_VISIBLE) state.selected.add(index);
-      else state.message = `一次可顯示 ${MAX_VISIBLE} 條訊號，請先取消一條。`;
+      else state.message = t("wave.max_signals", { max: MAX_VISIBLE });
     } else return;
   }
   render(tab, state);
@@ -336,7 +340,7 @@ function frame(id, params) {
   }
   const { width, height, scale } = params;
   if (!validFrame(width, height, scale)) {
-    send({ id, error: { code: -32602, message: "畫布尺寸超過預覽範圍。" } });
+    send({ id, error: { code: -32602, message: t("msg.canvas_too_large") } });
     return;
   }
   let changed = false;
@@ -364,13 +368,13 @@ function frame(id, params) {
 }
 
 function renderDoctor(tab, activeFile = lastActiveFile) {
-  const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings });
+  const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings, lastFormatter });
   notify("winc/render", { page: DOCTOR_PAGE, tab, wide: true, nodes: buildDoctorPageNodes(report) });
   return report;
 }
 
 async function openWaveformByMode(contextPath, forceMode) {
-  const waveformPath = findWaveform(contextPath);
+  const waveformPath = findWaveform(contextPath, { workspaceRoot, allowFst: forceMode !== "builtin" });
   const decision = await resolveWaveformViewer(waveformPath, pluginSettings, { forceMode });
   if (decision.mode === "wcp") {
     const res = await sendWcpLoad(waveformPath, { host: decision.host, port: decision.port });
@@ -378,15 +382,15 @@ async function openWaveformByMode(contextPath, forceMode) {
       // auto 模式下若 WCP 傳送失敗且為本機 VCD，回落至內建檢視器
       if (!forceMode && String(pluginSettings.waveformViewer || "auto").toLowerCase() === "auto" && /\.vcd$/i.test(waveformPath)) {
         notify("winc/openFile", { path: waveformPath });
-        notify("winc/notify", { message: `VaporView WCP 載入失敗，已自動回落至內建波形檢視器（${res.error}）。`, kind: "warning" });
+        notify("winc/notify", { message: t("msg.wcp_fallback", { error: res.error }), kind: "warning" });
         return;
       }
-      throw new Error(res.error || "無法透過 WCP 載入波形。");
+      throw new Error(res.error || t("msg.wcp_failed"));
     }
     notify("winc/notify", { message: decision.reason, kind: "info" });
   } else if (decision.mode === "external") {
     const res = launchExternalWaveformViewer(decision.command, waveformPath);
-    if (!res.ok) throw new Error(res.error || "無法啟動外部波形檢視器。");
+    if (!res.ok) throw new Error(res.error || t("msg.ext_viewer_failed"));
     notify("winc/notify", { message: decision.reason, kind: "info" });
   } else {
     notify("winc/openFile", { path: waveformPath });
@@ -396,14 +400,14 @@ async function openWaveformByMode(contextPath, forceMode) {
 function renderPeek(tab, data) {
   const nodes = [];
   if (!data || !data.matches?.length) {
-    nodes.push({ type: "heading", text: "符號定義預覽（Peek）" }, text("目前沒有可預覽的符號定義。"));
+    nodes.push({ type: "heading", text: t("wave.peek_title") }, text(t("wave.peek_empty")));
   } else {
-    nodes.push({ type: "heading", text: `定義預覽：${data.symbol}` });
+    nodes.push({ type: "heading", text: t("wave.peek_heading", { symbol: data.symbol }) });
     data.matches.slice(0, 8).forEach((m, idx) => {
       const ctx = readDefinitionContext(m.path, m.line, 4);
       nodes.push(row([
         text(`${basename(m.path)}:${m.line}  [${m.kind}]${m.scope ? ` (${m.scope})` : ""}`),
-        button(`peek-jump-${idx}`, "跳轉至此定義"),
+        button(`peek-jump-${idx}`, t("wave.peek_jump")),
       ]));
       if (ctx.snippet) {
         nodes.push({ type: "code", language: "verilog", text: ctx.snippet });
@@ -423,25 +427,25 @@ async function handleCtagsAction(action, context) {
     const editor = await requestHost("winc/getEditor").catch(() => null);
     const filePath = editor?.path || contextPath;
     if (!filePath) {
-      notify("winc/notify", { message: "請先開啟本機 Verilog / SystemVerilog 檔案。", kind: "warning" });
+      notify("winc/notify", { message: t("msg.open_local_hdl"), kind: "warning" });
       return;
     }
     const res = indexFileWithCtags(filePath, { ctagsPath, force: true });
     if (!res.ok) {
-      notify("winc/notify", { message: res.error || "Universal Ctags 執行失敗。", kind: "error" });
+      notify("winc/notify", { message: res.error || t("msg.ctags_failed"), kind: "error" });
       return;
     }
     if (!res.symbols.length) {
-      notify("winc/notify", { message: "此檔案未找到 Ctags 符號。", kind: "info" });
+      notify("winc/notify", { message: t("msg.no_ctags_symbols"), kind: "info" });
       return;
     }
     const items = res.symbols.slice(0, 500).map((s) => ({
       label: s.name,
-      detail: `${s.kind}${s.scope ? ` · ${s.scope}` : ""} · 第 ${s.line} 行`,
+      detail: `${s.kind}${s.scope ? ` · ${s.scope}` : ""} · ${t("msg.line_num", { line: s.line })}`,
     }));
     const picked = await requestHost("winc/showPick", {
-      title: `文件符號（${basename(filePath)}）`,
-      placeholder: "輸入符號名稱篩選…",
+      title: t("msg.pick_symbol_title", { file: basename(filePath) }),
+      placeholder: t("msg.pick_symbol_placeholder"),
       items,
     });
     if (typeof picked?.index === "number" && res.symbols[picked.index]) {
@@ -459,16 +463,16 @@ async function handleCtagsAction(action, context) {
     const textContent = doc?.text ?? (filePath ? readFileSync(filePath, "utf8") : "");
     const symbol = wordAtPosition(textContent, sel.line, sel.column);
     if (!symbol) {
-      notify("winc/notify", { message: "請先將游標移到要查詢的符號上。", kind: "warning" });
+      notify("winc/notify", { message: t("msg.move_cursor_symbol"), kind: "warning" });
       return;
     }
     const res = findSymbolDefinitions(symbol, { currentFile: filePath, workspaceRoot: root, ctagsPath });
     if (!res.ok) {
-      notify("winc/notify", { message: res.error || "Universal Ctags 查詢失敗。", kind: "error" });
+      notify("winc/notify", { message: res.error || t("msg.ctags_query_failed"), kind: "error" });
       return;
     }
     if (!res.matches.length) {
-      notify("winc/notify", { message: `找不到符號「${symbol}」的定義。`, kind: "info" });
+      notify("winc/notify", { message: t("msg.symbol_not_found", { symbol }), kind: "info" });
       return;
     }
 
@@ -484,7 +488,7 @@ async function handleCtagsAction(action, context) {
       let target = res.matches[0];
       if (res.matches.length > 1) {
         const picked = await requestHost("winc/showPick", {
-          title: `跳轉到「${symbol}」定義`,
+          title: t("msg.pick_def_title", { symbol }),
           items: res.matches.map((m) => ({
             label: `${m.name} (${m.kind})`,
             detail: `${basename(m.path)}:${m.line}${m.scope ? ` · ${m.scope}` : ""}`,
@@ -513,7 +517,7 @@ async function handleCtagsAction(action, context) {
       };
     });
     const picked = await requestHost("winc/showPick", {
-      title: `預覽定義（Peek）：${symbol}（選取即可跳轉）`,
+      title: t("msg.pick_peek_title", { symbol }),
       items,
     });
     if (typeof picked?.index === "number" && res.matches[picked.index]) {
@@ -526,23 +530,23 @@ async function handleCtagsAction(action, context) {
   if (action === "ctags-instantiate-module") {
     const editor = await requestHost("winc/getEditor").catch(() => null);
     if (!editor || typeof editor.document !== "number") {
-      notify("winc/notify", { message: "請先在文字編輯器開啟目標 Verilog / SystemVerilog 檔案。", kind: "warning" });
+      notify("winc/notify", { message: t("msg.open_editor_hdl"), kind: "warning" });
       return;
     }
     const scanRoot = root || (editor.path ? dirname(editor.path) : "");
     const ws = indexWorkspaceWithCtags(scanRoot, { ctagsPath });
     if (!ws.ok) {
-      notify("winc/notify", { message: ws.error || "Universal Ctags 掃描模組失敗。", kind: "error" });
+      notify("winc/notify", { message: ws.error || t("msg.ctags_scan_failed"), kind: "error" });
       return;
     }
     const modules = ws.symbols.filter((s) => String(s.kind).toLowerCase() === "module");
     if (!modules.length) {
-      notify("winc/notify", { message: "工作區中找不到任何模組宣告。", kind: "info" });
+      notify("winc/notify", { message: t("msg.no_modules_ws"), kind: "info" });
       return;
     }
     const picked = await requestHost("winc/showPick", {
-      title: "選擇要實例化的模組（Ctags）",
-      placeholder: "輸入模組名稱篩選…",
+      title: t("msg.pick_module_title"),
+      placeholder: t("msg.pick_module_placeholder"),
       items: modules.map((m) => ({
         label: m.name,
         detail: `${basename(m.path)}:${m.line}`,
@@ -559,7 +563,7 @@ async function handleCtagsAction(action, context) {
       revision: editor.revision,
       edits: [{ start: pos, end: pos, text: snippetText, snippet: true }],
     });
-    notify("winc/notify", { message: `已插入模組 ${chosen.name} 的具名實例。`, kind: "info" });
+    notify("winc/notify", { message: t("msg.instantiated", { name: chosen.name }), kind: "info" });
   }
 }
 
@@ -567,16 +571,19 @@ function dispatch({ id, method, params = {}, result, error }) {
   if (!method && id !== undefined && pendingRequests.has(id)) {
     const waiter = pendingRequests.get(id);
     pendingRequests.delete(id);
-    if (error) waiter.reject(new Error(error.message || "Winc 請求失敗"));
+    if (error) waiter.reject(new Error(error.message || t("msg.rpc_failed")));
     else waiter.resolve(result);
     return true;
   }
   if (method === "winc/initialize") {
+    setLocale(params.locale);
     if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
     if (typeof params.workspace?.path === "string") workspaceRoot = params.workspace.path;
     return true;
   }
   if (method === "winc/settingsChanged") {
+    if (typeof params.locale === "string") setLocale(params.locale);
+    wsCtagsCache = { root: "", time: 0, symbols: [] };
     if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
     else if (params && typeof params === "object") pluginSettings = { ...pluginSettings, ...params };
     refreshAllPreprocessors();
@@ -591,14 +598,14 @@ function dispatch({ id, method, params = {}, result, error }) {
     if (method === "winc/documentOpened" || method === "winc/documentChanged") {
       const doc = completion.getDocument(params.document);
       refreshPreprocessor(doc);
-      if (method === "winc/documentOpened" && pluginSettings.lintOnOpen !== false && doc?.path) {
+      if (method === "winc/documentOpened" && pluginSettings.lintOnOpen === true && doc?.path) {
         runLinterForFile(doc.path, { revision: doc.revision, manual: false });
       }
     }
     return true;
   }
   if (method === "winc/documentSaved") {
-    if (pluginSettings.lintOnSave !== false && typeof params.path === "string" && params.path) {
+    if (pluginSettings.lintOnSave === true && typeof params.path === "string" && params.path) {
       runLinterForFile(params.path, { revision: params.revision, manual: false });
     }
     return true;
@@ -611,9 +618,11 @@ function dispatch({ id, method, params = {}, result, error }) {
       } else {
         const res = formatVerilogSource(doc.text, pluginSettings, { filePath: doc.path });
         if (res.ok) {
+          lastFormatter = res.formatter;
+          if (res.fallbackFrom) notify("winc/notify", { message: t("tool.format_fallback", { formatter: res.fallbackFrom }), kind: "warning" });
           send({ id, result: { edits: res.edits } });
         } else {
-          send({ id, error: { code: -32000, message: res.error || "格式化失敗。" } });
+          send({ id, error: { code: -32000, message: res.error || t("msg.format_failed") } });
         }
       }
     }
@@ -642,6 +651,7 @@ function dispatch({ id, method, params = {}, result, error }) {
   } else if (method === "winc/click") {
     const peekData = peekTabs.get(params.tab);
     if (doctorTabs.has(params.tab) && params.id === "doctor-refresh") {
+      clearAutoDetectCache();
       renderDoctor(params.tab);
     } else if (peekData && /^peek-jump-\d+$/.test(params.id ?? "")) {
       const idx = Number(params.id.slice(10));
@@ -654,7 +664,7 @@ function dispatch({ id, method, params = {}, result, error }) {
   } else if (method === "winc/action" && params.action === "run-linter") {
     const targetPath = params.context?.path || "";
     if (!targetPath) {
-      notify("winc/notify", { message: "請先開啟本機 Verilog / SystemVerilog 檔案。", kind: "warning" });
+      notify("winc/notify", { message: t("msg.open_local_hdl"), kind: "warning" });
     } else {
       const openDoc = completion.getAllDocuments().find((d) => d.path === targetPath);
       runLinterForFile(targetPath, { revision: openDoc?.revision, manual: true });
@@ -679,7 +689,7 @@ function dispatch({ id, method, params = {}, result, error }) {
     try {
       const path = openProjectSettings(params.context?.path ?? "");
       // NOTE: Winc 0.4.0 從此右鍵動作開新分頁會觸發分頁列越界。
-      notify("winc/notify", { message: "專案設定已就緒，請從檔案樹開啟 " + path });
+      notify("winc/notify", { message: t("msg.project_ready", { path }) });
     } catch (error) {
       notify("winc/notify", { message: error.message, kind: "error" });
     }
@@ -697,14 +707,14 @@ function dispatch({ id, method, params = {}, result, error }) {
     });
   } else if (method === "winc/action" && params.action === "run-doctor") {
     const activeFile = params.context?.path || lastActiveFile;
-    const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings });
+    const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings, lastFormatter });
     for (const tabId of doctorTabs) {
       notify("winc/render", { page: DOCTOR_PAGE, tab: tabId, wide: true, nodes: buildDoctorPageNodes(report) });
     }
     const okCount = report.tools.filter((t) => t.status === "ok").length;
-    const warnText = report.findings.length ? `；提醒：${report.findings[0]}` : "；目前設定工具皆正常。";
+    const warnText = report.findings.length ? t("msg.doctor_warn_prefix", { first: report.findings[0] }) : t("msg.doctor_all_ok");
     notify("winc/notify", {
-      message: `Doctor 只讀診斷完成：可用工具 ${okCount}/${report.tools.length}，WSL：${report.wsl.available ? "可用" : "未啟用"}${warnText}`,
+      message: t("msg.doctor_summary", { ok: okCount, total: report.tools.length, wsl: t(report.wsl.available ? "msg.wsl_on" : "msg.wsl_off"), warn: warnText }),
       kind: report.findings.length ? "warning" : "info",
     });
   } else if (method === "winc/canvasFrame") {
@@ -712,7 +722,7 @@ function dispatch({ id, method, params = {}, result, error }) {
   } else if (method === "winc/exit") {
     return false;
   } else if (method && id !== undefined) {
-    send({ id, error: { code: -32601, message: "不支援的請求。" } });
+    send({ id, error: { code: -32601, message: t("msg.rpc_unsupported") } });
   }
   return true;
 }
@@ -731,7 +741,7 @@ async function receive() {
       const length = Number(/^Content-Length:\s*(\d+)\s*$/im.exec(header)?.[1]);
       // NOTE: Winc 文件同步上限為 16 MiB，保留餘裕供 JSON 封裝開銷。
       if (headerEnd < 0 || !Number.isSafeInteger(length) || length < 1 || length > 20 * 1024 * 1024) {
-        throw new Error("Winc 傳來的訊息格式無效。");
+        throw new Error(t("msg.rpc_invalid"));
       }
       const start = headerEnd + 4;
       if (buffer.length < start + length) break;

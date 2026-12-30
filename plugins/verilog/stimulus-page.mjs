@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -12,7 +13,7 @@ import { adjustRange, drawFrame, timelineLayout, valueAt, zoom } from "./wavefor
 const execute = promisify(execFile);
 const PAGE = "stimulus";
 const MODES = ["clock", "count", "random", "value", "invert"];
-const labels = ["時脈", "計數", "亂數", "自訂值", "反相"];
+const modeKeys = ["stim.clock", "stim.count", "stim.random", "stim.custom_value", "stim.invert"];
 const button = (id, text) => ({ type: "button", id, text });
 function expectedBits(input) {
   const value = input.trim().toLowerCase();
@@ -67,9 +68,9 @@ export function stimulusPage(send) {
   }
 
   function render(tab, state) {
-    const nodes = [{ type: "heading", text: state.model ? `${state.model.module}   /   模擬刺激` : "模擬刺激" }];
+    const nodes = [{ type: "heading", text: state.model ? `${state.model.module}   /   ${t("stim.heading")}` : t("stim.heading") }];
     if (!state.model) {
-      nodes.push(text(state.notice), button("reload", "重新讀取"));
+      nodes.push(text(state.notice), button("reload", t("stim.reload")));
       notify("winc/render", { page: PAGE, tab, wide: true, nodes });
       return;
     }
@@ -79,81 +80,81 @@ export function stimulusPage(send) {
     ]);
     const { model } = state;
     const hasTracks = model.signals.length > 0;
-    const panel = (id, label) => button(id, state.panel === id ? "收合" : label);
+    const panel = (id, label) => button(id, state.panel === id ? t("stim.collapse") : label);
     nodes.push(row([
-      button("save", "儲存"), button("undo", "復原"), button("redo", "重做"),
-      panel("settings", "時間設定"), button("export", "產生 testbench"),
-      button("simulate", running.has(state.path) ? "模擬中…" : "執行模擬"),
-      panel("checks", "輸出驗證"),
+      button("save", t("stim.save")), button("undo", t("stim.undo")), button("redo", t("stim.redo")),
+      panel("settings", t("stim.timing")), button("export", t("stim.export")),
+      button("simulate", running.has(state.path) ? t("stim.running") : t("stim.simulate")),
+      panel("checks", t("stim.checks")),
     ]));
     if (state.panel === "checks") {
-      nodes.push(row([field("checkName", "輸出訊號"), field("checkTime", "時間 (ns)"), field("checkValue", "預期值（如 1010 或 0xA）")]));
-      nodes.push(button("add-check", "加入預期值"));
+      nodes.push(row([field("checkName", t("stim.output")), field("checkTime", t("stim.time_ns")), field("checkValue", t("stim.expected_value"))]));
+      nodes.push(button("add-check", t("stim.add_check")));
       for (const [index, check] of (model.checks ?? []).entries()) {
-        nodes.push(row([text(check.name + " @ " + check.time + " ns = " + check.value.toUpperCase()), button("remove-check:" + index, "移除")]));
+        nodes.push(row([text(check.name + " @ " + check.time + " ns = " + check.value.toUpperCase()), button("remove-check:" + index, t("stim.remove"))]));
       }
     }
     if (state.panel === "ports" && state.picker) {
       const picker = state.picker;
       nodes.push({ type: "select", id: "module-choice", kind: "dropdown", options: picker.modules, value: picker.modules.indexOf(picker.module) });
-      nodes.push(row([button("pick-prev", "上一頁"), text((picker.offset + 1) + " / " + Math.max(1, picker.ports.length)), button("pick-next", "下一頁")]));
+      nodes.push(row([button("pick-prev", t("stim.prev")), text((picker.offset + 1) + " / " + Math.max(1, picker.ports.length)), button("pick-next", t("stim.next"))]));
       for (const port of picker.ports.slice(picker.offset, picker.offset + 8)) {
-        nodes.push(button("port:" + port.name, (picker.chosen.has(port.name) ? "☑ " : "☐ ") + port.name + (port.direction === "input" ? "（輸入）" : "（監看）")));
+        nodes.push(button("port:" + port.name, (picker.chosen.has(port.name) ? "☑ " : "☐ ") + port.name + (port.direction === "input" ? t("stim.input") : t("stim.watch"))));
       }
-      nodes.push(button("apply-ports", "套用選取訊號"));
+      nodes.push(button("apply-ports", t("stim.apply_ports")));
     }
     if (state.panel === "settings") {
-      nodes.push(row([field("module", "待測模組"), field("duration", "結束時間 (ns)"), field("grid", "格線間距 (ns)")]));
-      nodes.push(field("parameters", "參數覆寫（例如 WIDTH=8）"));
-      nodes.push(button("timing", "套用設定"));
+      nodes.push(row([field("module", t("stim.dut")), field("duration", t("stim.duration_ns")), field("grid", t("stim.grid_ns"))]));
+      nodes.push(field("parameters", t("stim.parameters")));
+      nodes.push(button("timing", t("stim.apply_settings")));
     }
     if (hasTracks) {
       nodes.push(row([
-        panel("new", "＋ 新增訊號"), panel("manage", "管理軌道"), button("ports", "挑選模組訊號"),
-        button("snap", state.snap ? `吸附 · ${model.grid} ns` : "吸附已關閉"),
+        panel("new", t("stim.new_signal")), panel("manage", t("stim.manage")), button("ports", t("stim.pick_ports")),
+        button("snap", state.snap ? t("stim.snap", { grid: model.grid }) : t("stim.snap_off")),
       ]));
       if (state.panel === "manage") nodes.push(row([
         { type: "select", id: "track", kind: "dropdown", value: state.selected,
           options: model.signals.map(signal => `${signal.name} [${signal.bits}]`) },
-        button("up", "上移"), button("down", "下移"), button("remove", "移除軌道"),
+        button("up", t("stim.move_up")), button("down", t("stim.move_down")), button("remove", t("stim.remove_track")),
       ]));
     }
-    if (!hasTracks) nodes.push(text("加入第一個輸入訊號，例如 clk、reset 或 data。"), button("ports", "挑選模組訊號"));
+    if (!hasTracks) nodes.push(text(t("stim.add_first")), button("ports", t("stim.pick_ports")));
     if (!hasTracks || state.panel === "new") {
-      nodes.push(button("import", "從模組匯入輸入埠"));
-      nodes.push(row([field("name", "訊號名稱"), field("bits", "位元寬度"), button("add", "加入軌道")]));
+      nodes.push(button("import", t("stim.import_ports")));
+      nodes.push(row([field("name", t("stim.signal")), field("bits", t("stim.bits")), button("add", t("stim.add_track"))]));
     }
     if (hasTracks) {
-      nodes.push(row([button("zoom-in", "放大"), button("zoom-out", "縮小"), button("left", "往左"), button("right", "往右"), button("fit", "全覽"), panel("jump", "跳到時間")]));
-      if (state.panel === "jump") nodes.push(row([field("jump", "時間 (ns)"), button("go", "跳轉")]));
+      nodes.push(row([button("zoom-in", t("stim.zoom_in")), button("zoom-out", t("stim.zoom_out")), button("left", t("stim.left")), button("right", t("stim.right")), button("fit", t("stim.fit")), panel("jump", t("stim.jump_time"))]));
+      if (state.panel === "jump") nodes.push(row([field("jump", t("stim.time_ns")), button("go", t("stim.go"))]));
       nodes.push({
-        type: "canvas", version: 1, id: "stimulus-timeline", label: "在時間軸拖曳選擇區間",
+        type: "canvas", version: 1, id: "stimulus-timeline", label: t("stim.canvas"),
         height: Math.min(264, 36 + Math.max(108, model.signals.length * 58)), formats: ["rgbaBase64"],
       });
       const active = model.signals[state.selected];
       const span = Number(state.fields.stop) - Number(state.fields.start);
       const range = Number.isInteger(span) && span > 0 && Number(state.fields.start) >= 0 && Number(state.fields.stop) <= model.duration
-        ? `${state.fields.start} – ${state.fields.stop} ns   │   Δ ${span} ns` : "請確認起點與終點";
+        ? `${state.fields.start} – ${state.fields.stop} ns   │   Δ ${span} ns` : t("stim.range_invalid");
       nodes.push(text(`${active.name}   ·   ${active.bits} bit   │   ${range}`));
-      nodes.push(row([button("0", "填 0"), button("1", "填 1"), button("x", "填 X"), button("z", "填 Z"),
-        button("all", "全段"), panel("range", "指定區間"), panel("clipboard", "複製與貼上")]));
-      if (state.panel === "clipboard") nodes.push(row([button("copy", "複製選取"), button("paste", "貼到起點"), field("repeats", "次數"), button("repeat", "重複貼上")]));
-      if (state.panel === "range") nodes.push(row([field("start", "起點 (ns)"), field("stop", "終點 (ns)")]));
+      nodes.push(row([button("0", t("stim.fill_zero")), button("1", t("stim.fill_one")), button("x", t("stim.fill_x")), button("z", t("stim.fill_z")),
+        button("all", t("stim.whole")), panel("range", t("stim.select_range")), panel("clipboard", t("stim.clipboard"))]));
+      if (state.panel === "clipboard") nodes.push(row([button("copy", t("stim.copy")), button("paste", t("stim.paste")), field("repeats", t("stim.repeats")), button("repeat", t("stim.repeat"))]));
+      if (state.panel === "range") nodes.push(row([field("start", t("stim.start_ns")), field("stop", t("stim.end_ns"))]));
       nodes.push(row([
-        { type: "select", id: "mode", kind: "dropdown", options: labels, value: state.mode },
-        button("apply", "套用至區間"),
+        { type: "select", id: "mode", kind: "dropdown", options: modeKeys.map((key) => t(key)), value: state.mode },
+        button("apply", t("stim.apply_range")),
       ]));
       const mode = MODES[state.mode];
-      if (mode === "clock") nodes.push(row([field("period", "週期 ns"), field("duty", "高電位 %"), field("offset", "延遲 ns")]));
-      else if (mode === "count") nodes.push(row([field("initial", "起始值"), field("increment", "步進"), field("interval", "間距 ns")]));
-      else if (mode === "random") nodes.push(row([field("initial", "亂數種子"), field("interval", "間距 ns")]));
-      else if (mode === "value") nodes.push(field("value", "填入數值"));
+      if (mode === "clock") nodes.push(row([field("period", t("stim.period")), field("duty", t("stim.duty")), field("offset", t("stim.offset"))]));
+      else if (mode === "count") nodes.push(row([field("initial", t("stim.initial")), field("increment", t("stim.step")), field("interval", t("stim.spacing"))]));
+      else if (mode === "random") nodes.push(row([field("initial", t("stim.seed")), field("interval", t("stim.spacing"))]));
+      else if (mode === "value") nodes.push(field("value", t("stim.enter_value")));
     }
     if (state.notice) nodes.push(text(state.notice));
     for (const item of state.diagnostics) {
-      nodes.push(text(basename(item.path) + " · 第 " + item.line + " 行　" + item.message.slice(0, 320)));
+      nodes.push(text(`${basename(item.path)} · ${t("msg.line_num", { line: item.line })}  ${item.message.slice(0, 320)}`));
     }
-    for (const result of (state.results ?? []).filter(item => !item.pass)) nodes.push(text("未通過 · " + result.message));
+    for (const result of (state.results ?? []).filter(item => !item.pass)) nodes.push(text(t("stim.check_failed", { detail: result.message })));
     notify("winc/render", { page: PAGE, tab, wide: true, nodes });
   }
 
@@ -182,10 +183,10 @@ export function stimulusPage(send) {
   }
 
   function save(tab, state) {
-    if (!state.model) throw new Error("刺激檔尚未載入。");
+    if (!state.model) throw new Error(t("stim.unloaded"));
     state.baseline = saveStimulus(state.path, state.model, state.baseline);
     dirty(tab, false);
-    state.notice = "已儲存刺激檔。";
+    state.notice = t("stim.saved");
   }
 
   function fitDuration(state) {
@@ -197,7 +198,7 @@ export function stimulusPage(send) {
   function pickModule(state, name) {
     const modules = listModules(state.path, state.model);
     const module = name ?? (modules.includes(state.model.module) ? state.model.module : modules[0]);
-    if (!module || !modules.includes(module)) throw new Error("來源檔沒有可選的模組。");
+    if (!module || !modules.includes(module)) throw new Error(t("stim.no_module"));
     const model = module === state.model.module ? state.model : { ...state.model, module, parameters: {}, signals: [] };
     const ports = [];
     importInputTracks(state.path, model, true, null, ports);
@@ -229,7 +230,7 @@ export function stimulusPage(send) {
     state.diagnostics = [];
     state.results = [];
     publishDiagnostics();
-    state.notice = "正在編譯並執行模擬。";
+    state.notice = t("stim.compiling");
     render(tab, state);
     try {
       const model = state.model;
@@ -248,9 +249,9 @@ export function stimulusPage(send) {
         const signal = signalFor(name);
         const tick = time * ticksPerNs;
         const actual = signal && ticksPerNs && Number.isSafeInteger(tick) && tick <= trace.end && signal.entries.length
-          ? valueAt(signal, tick).toLowerCase() : "無資料";
+          ? valueAt(signal, tick).toLowerCase() : t("stim.no_data");
         const expected = signal && value.length <= signal.bits ? value.padStart(signal.bits, value[0] === "x" || value[0] === "z" ? value[0] : "0") : value;
-        return { pass: actual === expected, tick, message: name + " @ " + time + " ns，預期 " + expected + "，讀到 " + actual };
+        return { pass: actual === expected, tick, message: t("stim.check_result", { name, time, expected, actual }) };
       });
       const failed = results.find(result => !result.pass);
       const watched = [...new Set([...(model.watches ?? []), ...(model.checks ?? []).map(check => check.name)])]
@@ -262,17 +263,17 @@ export function stimulusPage(send) {
       }
       if (tabs.get(tab) !== state) return;
       if (state.model !== model) {
-        state.notice = "模擬已完成，結果對應執行時的刺激設定。";
+        state.notice = t("stim.old_results");
         notify("winc/openFile", { path });
         return;
       }
-      state.notice = results.length ? "模擬完成，" + results.filter(result => result.pass).length + "/" + results.length + " 項通過。" : "模擬完成。";
+      state.notice = results.length ? t("stim.check_summary", { passed: results.filter(result => result.pass).length, total: results.length }) : t("stim.complete");
       state.results = results;
       notify("winc/openFile", { path });
     } catch (error) {
       const output = [error.stderr, error.stdout].filter(Boolean).join("\n");
       state.diagnostics = collectDiagnostics(output, dirname(state.path));
-      state.notice = state.diagnostics.length ? "模擬失敗。可從 Winc「問題」面板跳到原始碼。" : String(output.trim() || error.message).slice(0, 1800);
+      state.notice = state.diagnostics.length ? t("stim.failed") : String(output.trim() || error.message).slice(0, 1800);
     } finally {
       running.delete(state.path);
       publishDiagnostics();
@@ -300,7 +301,7 @@ export function stimulusPage(send) {
       } else if (id === "apply-ports") {
         const { picker } = state;
         const same = picker.module === model.module;
-        if (!same && model.signals.length) throw new Error("請先移除原模組的軌道，再切換模組。");
+        if (!same && model.signals.length) throw new Error(t("stim.remove_before_switch"));
         const updated = same ? model : { ...model, module: picker.module, parameters: {}, checks: [] };
         const watches = picker.ports.filter(port => port.direction !== "input" && picker.chosen.has(port.name)).map(port => port.name);
         const signals = importInputTracks(state.path, updated, false, picker.chosen);
@@ -311,8 +312,8 @@ export function stimulusPage(send) {
         state.panel = null;
       } else if (id === "add-check" || id.startsWith("remove-check:")) {
         const checks = [...(model.checks ?? [])];
-        if (id === "add-check") checks.push({ name: fields.checkName.trim(), time: integer(fields.checkTime, "驗證時間", 0, model.duration), value: expectedBits(fields.checkValue) });
-        else checks.splice(integer(id.slice(13), "驗證項目", 0, checks.length - 1), 1);
+        if (id === "add-check") checks.push({ name: fields.checkName.trim(), time: integer(fields.checkTime, t("stim.check_time"), 0, model.duration), value: expectedBits(fields.checkValue) });
+        else checks.splice(integer(id.slice(13), t("stim.check_item"), 0, checks.length - 1), 1);
         validateMonitoring({ ...model, checks });
         change(tab, state, { ...model, checks });
       } else if (["zoom-in", "zoom-out", "left", "right", "fit", "go"].includes(id)) {
@@ -320,25 +321,25 @@ export function stimulusPage(send) {
         const span = view.stop - view.start;
         if (id === "zoom-in" || id === "zoom-out") zoom(view, id === "zoom-in" ? 0.5 : 2, (view.start + view.stop) / 2);
         else if (id === "fit") adjustRange(view, 0, model.duration);
-        else if (id === "go") adjustRange(view, integer(fields.jump, "跳轉時間", 0, model.duration) - span / 2, span);
+        else if (id === "go") adjustRange(view, integer(fields.jump, t("stim.seek_time"), 0, model.duration) - span / 2, span);
         else adjustRange(view, view.start + (id === "left" ? -1 : 1) * Math.max(1, Math.round(span / 2)), span);
       } else if (["copy", "paste", "repeat"].includes(id)) {
-        const start = integer(fields.start, "起點", 0, model.duration);
+        const start = integer(fields.start, t("stim.start"), 0, model.duration);
         if (id === "copy") {
-          state.clipboard = copyRange(model.signals[selected], start, integer(fields.stop, "終點", 0, model.duration));
-          state.notice = "已複製 " + state.clipboard.duration + " ns。";
+          state.clipboard = copyRange(model.signals[selected], start, integer(fields.stop, t("stim.end"), 0, model.duration));
+          state.notice = t("stim.copied", { duration: state.clipboard.duration });
         } else {
-          const repeats = id === "repeat" ? integer(fields.repeats, "次數", 1, 1000) : 1;
+          const repeats = id === "repeat" ? integer(fields.repeats, t("stim.repeats"), 1, 1000) : 1;
           change(tab, state, { ...model, signals: pasteRange(model, selected, start, state.clipboard, repeats) });
         }
       }
       else if (["new", "settings", "manage", "range", "checks", "clipboard", "jump"].includes(id)) state.panel = state.panel === id ? null : id;
       else if (id === "save") save(tab, state);
       else if (id === "export") {
-        if (running.has(state.path)) throw new Error("請等模擬完成後再匯出。");
+        if (running.has(state.path)) throw new Error(t("stim.wait_to_export"));
         const path = exportTestbench(state.path, model);
         notify("winc/openFile", { path });
-        state.notice = "已產生 testbench。可從指令面板執行「Verilog：執行目前的 testbench」。";
+        state.notice = t("stim.exported");
       } else if (id === "undo" || id === "redo") {
         const from = id === "undo" ? state.undo : state.redo;
         const to = id === "undo" ? state.redo : state.undo;
@@ -354,12 +355,12 @@ export function stimulusPage(send) {
             parameters: parameterText(previous.model), start: "0", stop: String(previous.model.duration),
           });
           dirty(tab);
-        } else state.notice = id === "undo" ? "沒有可復原的操作。" : "沒有可重做的操作。";
+        } else state.notice = id === "undo" ? t("stim.no_undo") : t("stim.no_redo");
       } else if (id === "timing") {
         const name = fields.module.trim();
-        if (!IDENTIFIER.test(name)) throw new Error("請輸入有效的待測模組名稱。");
-        const duration = integer(fields.duration, "結束時間", 1, MAX_TIME);
-        const grid = integer(fields.grid, "格線間距", 1, duration);
+        if (!IDENTIFIER.test(name)) throw new Error(t("stim.invalid_dut"));
+        const duration = integer(fields.duration, t("stim.duration"), 1, MAX_TIME);
+        const grid = integer(fields.grid, t("stim.grid"), 1, duration);
         const signals = model.signals.map((signal) => ({ ...signal, entries: signal.entries.filter(({ time }) => time < duration) }));
         const parameters = parseParameterOverrides(fields.parameters);
         const updated = { ...model, module: name, duration, grid, signals, parameters };
@@ -381,13 +382,13 @@ export function stimulusPage(send) {
           state.selected = model.signals.length;
           state.panel = null;
         }
-        state.notice = added ? "已匯入 " + added + " 條輸入訊號。" : "沒有可新增的輸入訊號。";
+        state.notice = added ? t("stim.imported", { count: added }) : t("stim.no_new_inputs");
       } else if (id === "add") {
         const name = fields.name.trim();
-        if (!IDENTIFIER.test(name)) throw new Error("請輸入有效的訊號名稱。");
-        if (model.signals.some((signal) => signal.name === name)) throw new Error("已存在同名訊號。");
-        if (model.signals.length === TRACKS) throw new Error(`最多可新增 ${TRACKS} 條軌道。`);
-        const bits = integer(fields.bits, "位寬", 1, 64);
+        if (!IDENTIFIER.test(name)) throw new Error(t("stim.invalid_name"));
+        if (model.signals.some((signal) => signal.name === name)) throw new Error(t("stim.already_exists"));
+        if (model.signals.length === TRACKS) throw new Error(t("stim.track_limit", { limit: TRACKS }));
+        const bits = integer(fields.bits, t("stim.width"), 1, 64);
         change(tab, state, { ...model, signals: [...model.signals, { name, bits, entries: [{ time: 0, value: "0".repeat(bits) }] }] });
         state.selected = model.signals.length;
         fields.name = "";
@@ -407,8 +408,8 @@ export function stimulusPage(send) {
         fields.start = "0";
         fields.stop = String(model.duration);
       } else if (id === "apply" || ["0", "1", "x", "z"].includes(id)) {
-        const start = integer(fields.start, "起點", 0, model.duration);
-        const stop = integer(fields.stop, "終點", 0, model.duration);
+        const start = integer(fields.start, t("stim.start"), 0, model.duration);
+        const stop = integer(fields.stop, t("stim.end"), 0, model.duration);
         const mode = id === "apply" ? MODES[state.mode] : id;
         const signals = applyStimulus(model, selected, start, stop, mode, fields);
         change(tab, state, { ...model, signals });
@@ -424,7 +425,7 @@ export function stimulusPage(send) {
   function canvas(id, params, state) {
     const { width, height, scale, tab } = params;
     if (!validFrame(width, height, scale)) {
-      send({ id, error: { code: -32602, message: "畫布尺寸超過預覽範圍。" } });
+      send({ id, error: { code: -32602, message: t("msg.canvas_too_large") } });
       return;
     }
     let selected = false;

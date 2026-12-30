@@ -1,14 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   completionProvider,
+  expandSnippetPreview,
   detectDialect,
   IEEE_1364_2005_KEYWORDS,
   IEEE_1800_2017_SV_ONLY_KEYWORDS,
   VERILOG_AMS_ONLY_KEYWORDS,
   KIND,
+  SV_TEMPLATES,
+  VERILOG_TEMPLATES,
 } from "../plugins/verilog/completion.mjs";
 
 const PLUGIN_DIR = resolve("plugins/verilog");
@@ -141,11 +146,55 @@ test("輸入 ass 自動彈出 assign，接受後完整替換為 assign（非 ass
     const applied = applyCompletion(text, top);
     assert.equal(applied, "module dut(input a, output b);\n  assign\nendmodule\n");
 
-    // 確認完整指令模板以清楚名稱另列於其後
-    const tpl = res.items.find((it) => it.label === "assign_stmt");
-    assert.ok(tpl, `${path} 應另提供清楚名稱的 assign_stmt 模板`);
-    assert.equal(tpl.kind, KIND.SNIPPET);
-    assert.equal(tpl.snippet, true);
+  }
+});
+
+test("按前綴優先選常見關鍵字，數值、註解與字串不提供補全", () => {
+  const provider = completionProvider(() => {});
+  const complete = (line, trigger = "character") => {
+    const text = `module demo;\nlogic [7:0] data42, ax, busy, mode;\n${line}\nendmodule\n`;
+    openDoc(provider, { path: "C:/proj/demo.sv", text });
+    return provider.complete({ document: 1, position: { line: 3, column: line.length + 1 }, trigger, character: line.at(-1) });
+  };
+  assert.equal(complete("mod").items[0]?.label, "module");
+  assert.equal(complete("alw").items[0]?.label, "always");
+  assert.equal(complete("data4").items[0]?.label, "data42");
+  assert.equal(complete("obj.data4").items[0]?.label, "data42");
+  for (const line of ["radius[11:4", "#4", "#4.2ns", "1.", "1.2e-4", "'0", "8'b10", "8 'sb 1010", "4'hFF", "// mod", "/* ax", '"mod']) {
+    for (const trigger of ["character", "invoked"]) {
+      const response = complete(line, trigger);
+      assert.deepEqual(response.items, [], line);
+      assert.deepEqual(response.keep, [], line);
+    }
+  }
+});
+
+test("每個階梯模板都有預覽和定位點，預設內容通過 Icarus 編譯", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verilog-template-"));
+  try {
+    for (const [ext, templates] of [["v", VERILOG_TEMPLATES], ["sv", SV_TEMPLATES]]) {
+      const provider = completionProvider(() => {});
+      for (const template of templates) {
+        const body = expandSnippetPreview(template.body);
+        assert.match(template.body, /\$\{1:/);
+        assert.match(template.body, /\$0/);
+        const path = join(dir, `${template.trigger}.${ext}`);
+        openDoc(provider, { path, text: template.trigger });
+        const result = provider.complete({ document: 1, position: { line: 1, column: template.trigger.length + 1 } });
+        const item = result.items.find((candidate) => candidate.label === template.trigger);
+        assert.equal(item.snippet, true);
+        assert.ok(item.documentation.includes(body.trimEnd()));
+        const storage = ext === "sv" ? "logic" : "reg";
+        const fixture = !template.standalone
+          ? `module test;\n${storage} a, y, clk, rst_n, q, d;\n${body}\nendmodule\n`
+          : template.id === "sv_11_package" ? `${body}\nmodule test; import my_pkg::*; endmodule\n` : body;
+        writeFileSync(path, fixture);
+        const check = spawnSync("iverilog", [ext === "sv" ? "-g2012" : "-g2005", "-tnull", path], { encoding: "utf8" });
+        assert.equal(check.status, 0, `${template.id}: ${check.error?.message || check.stderr}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -271,7 +320,10 @@ test("未儲存目前文件即時提示使用者自訂變數、port、parameter/
 test("snippets JSON 與 6 份語法檔皆存在且格式正確", () => {
   const vSnip = JSON.parse(readFileSync(join(PLUGIN_DIR, "snippets/verilog.json"), "utf8"));
   const vamsSnip = JSON.parse(readFileSync(join(PLUGIN_DIR, "snippets/verilog-ams.json"), "utf8"));
-  assert.ok(Object.keys(vSnip).length >= 12);
+  const staticTriggers = Object.values(vSnip).flatMap((item) => item.prefix);
+  assert.ok(staticTriggers.includes("begin_blk"));
+  assert.ok(!staticTriggers.includes("module_tpl"));
+  assert.ok(![...VERILOG_TEMPLATES, ...SV_TEMPLATES].some((item) => staticTriggers.includes(item.trigger)));
   assert.ok(Object.keys(vamsSnip).length >= 10);
   // 確認靜態 snippet 不以純 assign 搶占關鍵字，也不與 completion.mjs 動態模板重複
   const prefixes = Object.values(vSnip).map((entry) => entry.prefix);

@@ -1,4 +1,7 @@
 import { basename, extname } from "node:path";
+import { t } from "./i18n.mjs";
+import verilogSnippets from "./snippets/verilog.json" with { type: "json" };
+import amsSnippets from "./snippets/verilog-ams.json" with { type: "json" };
 
 // NOTE: LSP CompletionItemKind 數值定義，供 Winc 補全清單顯示對應圖示。
 export const KIND = {
@@ -36,82 +39,6 @@ export function detectDialect(doc) {
   return "verilog";
 }
 
-// IEEE 1364-2005 Verilog-2005 完整標準保留字表（含常見中文說明；未列說明者自動標示為標準保留字）
-const VERILOG_KEYWORD_DETAILS = new Map([
-  ["module", "模組宣告"],
-  ["endmodule", "結束模組"],
-  ["input", "輸入埠"],
-  ["output", "輸出埠"],
-  ["inout", "雙向埠"],
-  ["wire", "連線型別"],
-  ["reg", "暫存器型別"],
-  ["integer", "32 位元四態整數"],
-  ["real", "雙精度浮點數"],
-  ["realtime", "浮點模擬時間"],
-  ["time", "64 位元無號模擬時間"],
-  ["signed", "有號修飾詞"],
-  ["unsigned", "無號修飾詞"],
-  ["parameter", "模組參數"],
-  ["localparam", "區域常數"],
-  ["assign", "連續賦值"],
-  ["deassign", "解除程序連續賦值"],
-  ["always", "行為區塊"],
-  ["initial", "模擬初始化區塊"],
-  ["begin", "區塊開始"],
-  ["end", "區塊結束"],
-  ["if", "條件判斷"],
-  ["else", "否則分支"],
-  ["case", "多路分支"],
-  ["casex", "含 X/Z 不關心位元的多路分支"],
-  ["casez", "含 Z/? 不關心位元的多路分支"],
-  ["default", "預設分支"],
-  ["endcase", "結束多路分支"],
-  ["for", "迴圈"],
-  ["while", "條件迴圈"],
-  ["repeat", "固定次數迴圈"],
-  ["forever", "無限迴圈"],
-  ["generate", "產生區塊開始"],
-  ["endgenerate", "產生區塊結束"],
-  ["genvar", "產生迴圈變數"],
-  ["function", "函式宣告"],
-  ["endfunction", "結束函式"],
-  ["task", "任務宣告"],
-  ["endtask", "結束任務"],
-  ["automatic", "自動儲存生命週期"],
-  ["posedge", "正緣觸發"],
-  ["negedge", "負緣觸發"],
-  ["edge", "邊緣觸發"],
-  ["or", "事件或邏輯閘"],
-  ["and", "AND 邏輯閘"],
-  ["not", "NOT 邏輯閘"],
-  ["nand", "NAND 邏輯閘"],
-  ["nor", "NOR 邏輯閘"],
-  ["xor", "XOR 邏輯閘"],
-  ["xnor", "XNOR 邏輯閘"],
-  ["buf", "緩衝器"],
-  ["tri", "三態連線"],
-  ["supply0", "固定邏輯 0 電源線"],
-  ["supply1", "固定邏輯 1 電源線"],
-  ["disable", "停用區塊"],
-  ["fork", "並行區塊開始"],
-  ["join", "等待全部並行分支"],
-  ["wait", "等待條件成立"],
-  ["event", "事件型別"],
-  ["force", "強制賦值"],
-  ["release", "解除強制賦值"],
-  ["defparam", "覆寫參數（舊式）"],
-  ["specify", "時序路徑區塊"],
-  ["endspecify", "結束時序路徑區塊"],
-  ["specparam", "時序規格參數"],
-  ["primitive", "使用者自訂基本元件"],
-  ["endprimitive", "結束基本元件"],
-  ["table", "真值表開始"],
-  ["endtable", "結束真值表"],
-  ["config", "設計組態宣告"],
-  ["endconfig", "結束設計組態"],
-  ["uwire", "單驅動連線（Verilog-2005）"],
-]);
-
 // IEEE 1364-2005 完整 102 個保留字（按字母排序，供測試與補全共用）
 export const IEEE_1364_2005_KEYWORDS = [
   "always", "and", "assign", "automatic", "begin", "buf", "bufif0", "bufif1",
@@ -132,93 +59,6 @@ export const IEEE_1364_2005_KEYWORDS = [
   "trireg", "unsigned", "use", "uwire", "vectored", "wait", "wand", "weak0",
   "weak1", "while", "wire", "wor", "xnor", "xor",
 ];
-
-// 核心高頻 RTL 關鍵字，在同前綴、同長度時優先於較冷門保留字（例如 .sv 中 assign 優先於 assert）
-const CORE_RTL_KEYWORDS = new Set([
-  "module", "endmodule", "input", "output", "inout", "wire", "reg", "logic",
-  "assign", "always", "always_ff", "always_comb", "always_latch", "initial",
-  "begin", "end", "if", "else", "case", "casez", "default", "endcase",
-  "for", "generate", "endgenerate", "genvar", "parameter", "localparam",
-  "function", "endfunction", "task", "endtask", "posedge", "negedge",
-  "typedef", "enum", "struct", "interface", "package", "import",
-]);
-
-const VERILOG_KEYWORDS = IEEE_1364_2005_KEYWORDS.map((w) => [
-  w,
-  VERILOG_KEYWORD_DETAILS.get(w) ?? "Verilog 標準保留字",
-]);
-
-// SystemVerilog 專屬保留字說明
-const SV_ONLY_KEYWORD_DETAILS = new Map([
-  ["logic", "四態邏輯型別（SystemVerilog）"],
-  ["bit", "二態位元型別（SystemVerilog）"],
-  ["byte", "8 位元有號整數（SystemVerilog）"],
-  ["shortint", "16 位元有號整數（SystemVerilog）"],
-  ["int", "32 位元有號整數（SystemVerilog）"],
-  ["longint", "64 位元有號整數（SystemVerilog）"],
-  ["shortreal", "單精度浮點數（SystemVerilog）"],
-  ["always_ff", "時序邏輯區塊（SystemVerilog）"],
-  ["always_comb", "組合邏輯區塊（SystemVerilog）"],
-  ["always_latch", "鎖存器邏輯區塊（SystemVerilog）"],
-  ["unique", "唯一匹配修飾詞（SystemVerilog）"],
-  ["unique0", "零或唯一匹配修飾詞（SystemVerilog）"],
-  ["priority", "優先匹配修飾詞（SystemVerilog）"],
-  ["do", "後測條件迴圈（SystemVerilog）"],
-  ["foreach", "陣列走訪迴圈（SystemVerilog）"],
-  ["break", "跳出迴圈（SystemVerilog）"],
-  ["continue", "跳至下一次迭代（SystemVerilog）"],
-  ["return", "函式回傳（SystemVerilog）"],
-  ["static", "靜態儲存生命週期（SystemVerilog）"],
-  ["const", "常數修飾詞（SystemVerilog）"],
-  ["ref", "傳參考參數（SystemVerilog）"],
-  ["void", "無回傳型別（SystemVerilog）"],
-  ["string", "字串型別（SystemVerilog）"],
-  ["typedef", "型別別名宣告（SystemVerilog）"],
-  ["struct", "結構體（SystemVerilog）"],
-  ["packed", "緊密排列修飾詞（SystemVerilog）"],
-  ["union", "聯合體（SystemVerilog）"],
-  ["enum", "列舉型別（SystemVerilog）"],
-  ["interface", "介面宣告（SystemVerilog）"],
-  ["endinterface", "結束介面（SystemVerilog）"],
-  ["modport", "介面埠方向視圖（SystemVerilog）"],
-  ["package", "套件宣告（SystemVerilog）"],
-  ["endpackage", "結束套件（SystemVerilog）"],
-  ["import", "匯入套件符號（SystemVerilog）"],
-  ["export", "匯出套件符號（SystemVerilog）"],
-  ["class", "類別宣告（SystemVerilog）"],
-  ["endclass", "結束類別（SystemVerilog）"],
-  ["extends", "繼承類別（SystemVerilog）"],
-  ["implements", "實作介面類別（SystemVerilog）"],
-  ["virtual", "虛擬修飾詞（SystemVerilog）"],
-  ["extern", "外部實作宣告（SystemVerilog）"],
-  ["pure", "純虛擬修飾詞（SystemVerilog）"],
-  ["super", "父類別參考（SystemVerilog）"],
-  ["this", "目前物件參考（SystemVerilog）"],
-  ["new", "建構函式（SystemVerilog）"],
-  ["null", "空參考（SystemVerilog）"],
-  ["assert", "斷言檢查（SystemVerilog）"],
-  ["assume", "假設條件（SystemVerilog）"],
-  ["cover", "覆蓋率檢查（SystemVerilog）"],
-  ["property", "屬性宣告（SystemVerilog）"],
-  ["endproperty", "結束屬性（SystemVerilog）"],
-  ["sequence", "序列宣告（SystemVerilog）"],
-  ["endsequence", "結束序列（SystemVerilog）"],
-  ["iff", "條件啟用（SystemVerilog）"],
-  ["join_any", "等待任一並行分支（SystemVerilog）"],
-  ["join_none", "不等待並行分支（SystemVerilog）"],
-  ["inside", "範圍集合判斷（SystemVerilog）"],
-  ["rand", "隨機變數（SystemVerilog）"],
-  ["randc", "循環隨機變數（SystemVerilog）"],
-  ["constraint", "隨機約束（SystemVerilog）"],
-  ["covergroup", "覆蓋率群組（SystemVerilog）"],
-  ["endgroup", "結束覆蓋率群組（SystemVerilog）"],
-  ["clocking", "時脈區塊（SystemVerilog）"],
-  ["endclocking", "結束時脈區塊（SystemVerilog）"],
-  ["program", "測試程式區塊（SystemVerilog）"],
-  ["endprogram", "結束測試程式區塊（SystemVerilog）"],
-  ["timeunit", "時間單位宣告（SystemVerilog）"],
-  ["timeprecision", "時間精度宣告（SystemVerilog）"],
-]);
 
 // IEEE 1800-2017 SystemVerilog 專屬新增保留字（僅於 .sv / .svh / .svp 顯示）
 export const IEEE_1800_2017_SV_ONLY_KEYWORDS = [
@@ -243,11 +83,6 @@ export const IEEE_1800_2017_SV_ONLY_KEYWORDS = [
   "void", "wait_order", "weak", "wildcard", "with", "within",
 ];
 
-const SV_ONLY_KEYWORDS = IEEE_1800_2017_SV_ONLY_KEYWORDS.map((w) => [
-  w,
-  SV_ONLY_KEYWORD_DETAILS.get(w) ?? "SystemVerilog 標準保留字",
-]);
-
 // Verilog-AMS 專屬保留字（僅於 .vams / .va 顯示）
 export const VERILOG_AMS_ONLY_KEYWORDS = [
   "abstol", "access", "aliasparam", "analog", "branch", "connect",
@@ -259,254 +94,528 @@ export const VERILOG_AMS_ONLY_KEYWORDS = [
   "split", "thermal", "units", "wreal",
 ];
 
-const VERILOG_AMS_KEYWORDS = VERILOG_AMS_ONLY_KEYWORDS.map((w) => [
-  w,
-  "Verilog-AMS 類比混合訊號保留字",
+// Tier 0：最高頻核心 RTL 關鍵字（在所有前綴下皆優先於冷門保留字與跨檔符號，例如 mod→module、ass→assign）
+export const CORE_RTL_KEYWORDS = new Set([
+  "module", "endmodule", "input", "output", "inout", "wire", "reg", "logic",
+  "assign", "always", "always_ff", "always_comb", "always_latch", "initial",
+  "begin", "end", "if", "else", "case", "casez", "default", "endcase",
+  "for", "generate", "endgenerate", "genvar", "parameter", "localparam",
+  "function", "endfunction", "task", "endtask", "posedge", "negedge",
+  "typedef", "enum", "struct", "interface", "endinterface", "package",
+  "endpackage", "import", "signed", "unsigned", "integer", "int", "bit",
+  "byte", "return", "break", "continue", "class", "endclass",
 ]);
 
-// Verilog (.v / .vh) 專用模板（使用清楚模板名稱，避免與純關鍵字混淆）
-const VERILOG_SNIPPETS = [
-  [
-    "module_v",
-    "module_tpl",
-    "module ${1:module_name} (\n  input  wire ${2:clk},\n  input  wire ${3:rst_n},\n  $0\n);\n\nendmodule",
-    "Verilog 模組宣告骨架",
-  ],
-  [
-    "modulep",
-    "modulep",
-    "module ${1:module_name} #(\n  parameter ${2:WIDTH} = ${3:8}\n) (\n  input  wire ${4:clk},\n  input  wire ${5:rst_n},\n  input  wire [${2:WIDTH}-1:0] ${6:din},\n  output reg  [${2:WIDTH}-1:0] ${7:dout}\n);\n  $0\nendmodule",
-    "含參數的 Verilog 模組宣告",
-  ],
-  [
-    "always_pos",
-    "always_pos",
-    "always @(posedge ${1:clk} or negedge ${2:rst_n}) begin\n  if (!${2:rst_n}) begin\n    ${3:q} <= 0;\n  end else begin\n    $0\n  end\nend",
-    "Verilog 正緣時序邏輯區塊",
-  ],
-  [
-    "always_star",
-    "always_star",
-    "always @(*) begin\n  $0\nend",
-    "Verilog 組合邏輯區塊",
-  ],
-  [
-    "assign_v",
-    "assign_stmt",
-    "assign ${1:lhs} = ${2:rhs};$0",
-    "Verilog 連續賦值敘述模板",
-  ],
-  [
-    "for_v",
-    "for_loop",
-    "for (${1:i} = 0; ${1:i} < ${2:N}; ${1:i} = ${1:i} + 1) begin\n  $0\nend",
-    "Verilog for 迴圈",
-  ],
-  [
-    "function_v",
-    "function_tpl",
-    "function [${1:7}:0] ${2:func_name};\n  input [${1:7}:0] ${3:a};\n  begin\n    $0\n  end\nendfunction",
-    "Verilog 函式宣告",
-  ],
-  [
-    "task_v",
-    "task_tpl",
-    "task ${1:task_name};\n  input ${2:a};\n  begin\n    $0\n  end\nendtask",
-    "Verilog 任務宣告",
-  ],
-  [
-    "tb",
-    "tb",
-    "`timescale 1ns / 1ps\n\nmodule ${1:tb_top};\n  reg clk = 1'b0;\n  reg rst_n = 1'b0;\n\n  always #5 clk = ~clk;\n\n  ${2:dut_module} u_dut (\n    .clk  (clk),\n    .rst_n(rst_n)\n  );\n\n  initial begin\n    \\$dumpfile(\"${1:tb_top}.vcd\");\n    \\$dumpvars(0, ${1:tb_top});\n    #20 rst_n = 1'b1;\n    $0\n    #100 \\$finish;\n  end\nendmodule",
-    "Verilog testbench 骨架（含時脈與 VCD 傾印）",
-  ],
+// Tier 1：次常用標準關鍵字（高於門級/開關級冷門字如 macromodule、bufif0、rcmos）
+const COMMON_KEYWORDS = new Set([
+  "assert", "assume", "automatic", "casex", "clocking", "const", "constraint",
+  "cover", "covergroup", "disable", "do", "edge", "endclocking", "endgroup",
+  "endprogram", "endproperty", "endsequence", "event", "export", "extends",
+  "extern", "final", "foreach", "forever", "fork", "iff", "implements",
+  "inside", "join", "join_any", "join_none", "local", "longint", "modport",
+  "new", "null", "packed", "priority", "program", "property", "protected",
+  "pure", "rand", "randc", "real", "realtime", "ref", "repeat", "sequence",
+  "shortint", "shortreal", "static", "string", "super", "supply0", "supply1",
+  "this", "time", "timeprecision", "timeunit", "tri", "type", "union",
+  "unique", "unique0", "uwire", "var", "virtual", "void", "wait", "while",
+]);
+
+const I18N_KEYWORD_KEYS = new Set([
+  "module", "endmodule", "input", "output", "inout", "wire", "reg", "logic",
+  "assign", "always", "always_ff", "always_comb", "always_latch", "initial",
+  "begin", "end", "if", "else", "case", "casez", "default", "endcase", "for",
+  "parameter", "localparam", "generate", "endgenerate", "genvar", "function",
+  "endfunction", "task", "endtask", "posedge", "negedge", "typedef", "enum",
+  "struct", "interface", "endinterface", "package", "endpackage", "import",
+  "signed", "unsigned", "integer", "int", "bit", "byte", "assert", "class",
+  "endclass", "return", "break", "continue", "modport",
+]);
+
+function keywordDetail(word, fallbackKey) {
+  if (I18N_KEYWORD_KEYS.has(word)) return t(`kw.${word}`);
+  return t(fallbackKey);
+}
+
+/**
+ * 將含 LSP/TextMate tabstop（如 `${1:name}`、`$0`、`\$`）的模板展開為可直接閱讀與編譯的純程式碼。
+ * @param {string} body 模板原始內容
+ * @returns {string} 乾淨程式碼
+ */
+export function expandSnippetPreview(body) {
+  return String(body || "")
+    .replace(/\$\{\d+:([^}]*)\}/g, "$1")
+    .replace(/\$\{\d+\}/g, "")
+    .replace(/\$\d+/g, "")
+    .replace(/\\\$/g, "$");
+}
+
+function formatSnippetDocumentation(body, dialect) {
+  const lang = dialect === "systemverilog" ? "systemverilog" : "verilog";
+  const preview = expandSnippetPreview(body).trimEnd();
+  return `**${t("tpl.preview_header")}**\n\n\`\`\`${lang}\n${preview}\n\`\`\``;
+}
+
+/** 將靜態片段送進同一個語法檢查入口，讓宿主在註解或字串裡也收不到片段。 */
+function fragmentTemplates(snippets) {
+  return Object.values(snippets).map(({ prefix, body }, index) => ({
+    id: prefix,
+    trigger: prefix,
+    order: String(20 + index),
+    detailKey: "tpl.fragment",
+    body: Array.isArray(body) ? body.join("\n") : body,
+  }));
+}
+
+const VERILOG_FRAGMENTS = fragmentTemplates(verilogSnippets);
+const AMS_FRAGMENTS = fragmentTemplates(amsSnippets);
+
+// Verilog (.v / .vh) 階梯式模板：由簡到進階（1. 基礎模組 → 2. 組合 always → 3. 時序 always → 4. 計數器 → 5. FSM → 6. Testbench → 7. 參數化模組）
+export const VERILOG_TEMPLATES = [
+  {
+    id: "v_01_mod_basic",
+    order: "01",
+    trigger: "mod_basic",
+    detailKey: "tpl.mod_basic",
+    standalone: true,
+    body: [
+      "module ${1:my_module} (",
+      "  input  wire ${2:din},",
+      "  output wire ${3:dout}",
+      ");",
+      "  assign ${3:dout} = ${2:din};$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "v_02_always_comb",
+    order: "02",
+    trigger: "always_comb_tpl",
+    detailKey: "tpl.always_comb_v",
+    standalone: false,
+    body: [
+      "always @(*) begin",
+      "  ${1:y} = ${2:a};$0",
+      "end",
+    ].join("\n"),
+  },
+  {
+    id: "v_03_always_seq",
+    order: "03",
+    trigger: "always_seq_tpl",
+    detailKey: "tpl.always_seq_v",
+    standalone: false,
+    body: [
+      "always @(posedge ${1:clk} or negedge ${2:rst_n}) begin",
+      "  if (!${2:rst_n}) begin",
+      "    ${3:q} <= 1'b0;",
+      "  end else begin",
+      "    ${3:q} <= ${4:d};$0",
+      "  end",
+      "end",
+    ].join("\n"),
+  },
+  {
+    id: "v_04_counter",
+    order: "04",
+    trigger: "counter_tpl",
+    detailKey: "tpl.counter",
+    standalone: true,
+    body: [
+      "module ${1:counter} (",
+      "  input  wire       ${2:clk},",
+      "  input  wire       ${3:rst_n},",
+      "  input  wire       ${4:en},",
+      "  output reg  [${5:7}:0] ${6:cnt}",
+      ");",
+      "  always @(posedge ${2:clk} or negedge ${3:rst_n}) begin",
+      "    if (!${3:rst_n}) begin",
+      "      ${6:cnt} <= 0;",
+      "    end else if (${4:en}) begin",
+      "      ${6:cnt} <= ${6:cnt} + 1'b1;",
+      "    end",
+      "  end$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "v_05_fsm",
+    order: "05",
+    trigger: "fsm_tpl",
+    detailKey: "tpl.fsm",
+    standalone: true,
+    body: [
+      "module ${1:fsm_ctrl} (",
+      "  input  wire ${2:clk},",
+      "  input  wire ${3:rst_n},",
+      "  input  wire ${4:start},",
+      "  output reg  ${5:done}",
+      ");",
+      "  localparam [1:0] S_IDLE = 2'd0;",
+      "  localparam [1:0] S_RUN  = 2'd1;",
+      "  localparam [1:0] S_DONE = 2'd2;",
+      "",
+      "  reg [1:0] state;",
+      "  reg [1:0] next_state;",
+      "",
+      "  always @(posedge ${2:clk} or negedge ${3:rst_n}) begin",
+      "    if (!${3:rst_n}) state <= S_IDLE;",
+      "    else state <= next_state;",
+      "  end",
+      "",
+      "  always @(*) begin",
+      "    next_state = state;",
+      "    ${5:done} = 1'b0;",
+      "    case (state)",
+      "      S_IDLE: if (${4:start}) next_state = S_RUN;",
+      "      S_RUN:  next_state = S_DONE;",
+      "      S_DONE: begin",
+      "        ${5:done} = 1'b1;",
+      "        next_state = S_IDLE;",
+      "      end",
+      "      default: next_state = S_IDLE;",
+      "    endcase",
+      "  end$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "v_06_tb",
+    order: "06",
+    trigger: "tb_tpl",
+    detailKey: "tpl.tb",
+    standalone: true,
+    body: [
+      "`timescale 1ns / 1ps",
+      "",
+      "module ${1:tb_top};",
+      "  reg clk = 1'b0;",
+      "  reg rst_n = 1'b0;",
+      "",
+      "  always #5 clk = ~clk;",
+      "",
+      "  initial begin",
+      "    \\$dumpfile(\"${1:tb_top}.vcd\");",
+      "    \\$dumpvars(0, ${1:tb_top});",
+      "    #20 rst_n = 1'b1;",
+      "    $0",
+      "    #100 \\$finish;",
+      "  end",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "v_07_mod_param",
+    order: "07",
+    trigger: "mod_param",
+    detailKey: "tpl.mod_param",
+    standalone: true,
+    body: [
+      "module ${1:param_reg} #(",
+      "  parameter ${2:WIDTH} = ${3:8}",
+      ") (",
+      "  input  wire                  ${4:clk},",
+      "  input  wire                  ${5:rst_n},",
+      "  input  wire [${2:WIDTH}-1:0] ${6:din},",
+      "  output reg  [${2:WIDTH}-1:0] ${7:dout}",
+      ");",
+      "  always @(posedge ${4:clk} or negedge ${5:rst_n}) begin",
+      "    if (!${5:rst_n}) ${7:dout} <= {${2:WIDTH}{1'b0}};",
+      "    else ${7:dout} <= ${6:din};",
+      "  end$0",
+      "endmodule",
+    ].join("\n"),
+  },
 ];
 
-// SystemVerilog (.sv / .svh) 專用模板（使用清楚模板名稱，避免與純關鍵字混淆）
-const SV_SNIPPETS = [
-  [
-    "module_sv",
-    "module_tpl",
-    "module ${1:module_name} (\n  input  logic ${2:clk},\n  input  logic ${3:rst_n},\n  $0\n);\n\nendmodule",
-    "SystemVerilog 模組宣告骨架",
-  ],
-  [
-    "modulep",
-    "modulep",
-    "module ${1:module_name} #(\n  parameter int ${2:WIDTH} = ${3:8}\n) (\n  input  logic ${4:clk},\n  input  logic ${5:rst_n},\n  input  logic [${2:WIDTH}-1:0] ${6:din},\n  output logic [${2:WIDTH}-1:0] ${7:dout}\n);\n  $0\nendmodule",
-    "含參數的 SystemVerilog 模組宣告",
-  ],
-  [
-    "always_ff_blk",
-    "always_ff_blk",
-    "always_ff @(posedge ${1:clk} or negedge ${2:rst_n}) begin\n  if (!${2:rst_n}) begin\n    ${3:q} <= '0;\n  end else begin\n    $0\n  end\nend",
-    "SystemVerilog 正緣時序邏輯區塊",
-  ],
-  [
-    "always_comb_blk",
-    "always_comb_blk",
-    "always_comb begin\n  $0\nend",
-    "SystemVerilog 組合邏輯區塊",
-  ],
-  [
-    "always_latch_blk",
-    "always_latch_blk",
-    "always_latch begin\n  if (${1:en}) begin\n    $0\n  end\nend",
-    "SystemVerilog 鎖存器邏輯區塊",
-  ],
-  [
-    "assign_sv",
-    "assign_stmt",
-    "assign ${1:lhs} = ${2:rhs};$0",
-    "SystemVerilog 連續賦值敘述模板",
-  ],
-  [
-    "for_sv",
-    "for_loop",
-    "for (int ${1:i} = 0; ${1:i} < ${2:N}; ${1:i}++) begin\n  $0\nend",
-    "SystemVerilog for 迴圈",
-  ],
-  [
-    "function_sv",
-    "function_tpl",
-    "function automatic ${1:logic} ${2:func_name}(${3:input logic a});\n  $0\nendfunction",
-    "SystemVerilog automatic 函式宣告",
-  ],
-  [
-    "task_sv",
-    "task_tpl",
-    "task automatic ${1:task_name}(${2:input logic a});\n  $0\nendtask",
-    "SystemVerilog automatic 任務宣告",
-  ],
-  [
-    "enum_sv",
-    "enum_tpl",
-    "typedef enum logic [${1:1}:0] {\n  ${2:IDLE},\n  ${3:RUN}\n} ${4:state_t};$0",
-    "狀態機常用 typedef enum（SystemVerilog）",
-  ],
-  [
-    "struct_sv",
-    "struct_tpl",
-    "typedef struct packed {\n  logic ${1:valid};\n  logic [${2:7}:0] ${3:data};\n} ${4:pkt_t};$0",
-    "typedef struct packed 結構體（SystemVerilog）",
-  ],
-  [
-    "interface_sv",
-    "interface_tpl",
-    "interface ${1:bus_if} (input logic ${2:clk});\n  $0\nendinterface",
-    "SystemVerilog 介面宣告",
-  ],
-  [
-    "package_sv",
-    "package_tpl",
-    "package ${1:my_pkg};\n  $0\nendpackage",
-    "SystemVerilog 套件宣告",
-  ],
-  [
-    "class_sv",
-    "class_tpl",
-    "class ${1:my_class};\n  $0\n  function new();\n  endfunction\nendclass",
-    "SystemVerilog 類別宣告",
-  ],
-  [
-    "assert_sv",
-    "assert_prop",
-    "assert property (@(posedge ${1:clk}) ${2:expr});$0",
-    "SystemVerilog 並發斷言屬性",
-  ],
-  [
-    "covergroup_sv",
-    "covergroup_tpl",
-    "covergroup ${1:cg} @(posedge ${2:clk});\n  coverpoint ${3:sig};\nendgroup$0",
-    "SystemVerilog 覆蓋率群組",
-  ],
-  [
-    "tb",
-    "tb",
-    "`timescale 1ns / 1ps\n\nmodule ${1:tb_top};\n  logic clk = 1'b0;\n  logic rst_n = 1'b0;\n\n  always #5 clk = ~clk;\n\n  ${2:dut_module} u_dut (\n    .clk  (clk),\n    .rst_n(rst_n)\n  );\n\n  initial begin\n    \\$dumpfile(\"${1:tb_top}.vcd\");\n    \\$dumpvars(0, ${1:tb_top});\n    #20 rst_n = 1'b1;\n    $0\n    #100 \\$finish;\n  end\nendmodule",
-    "SystemVerilog testbench 骨架（含時脈與 VCD 傾印）",
-  ],
+// SystemVerilog (.sv / .svh) 階梯式模板：1→7 基礎至參數化模組 + 8→11 SystemVerilog 進階型別與結構
+export const SV_TEMPLATES = [
+  {
+    id: "sv_01_mod_basic",
+    order: "01",
+    trigger: "mod_basic",
+    detailKey: "tpl.mod_basic",
+    standalone: true,
+    body: [
+      "module ${1:my_module} (",
+      "  input  logic ${2:din},",
+      "  output logic ${3:dout}",
+      ");",
+      "  assign ${3:dout} = ${2:din};$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "sv_02_always_comb",
+    order: "02",
+    trigger: "always_comb_tpl",
+    detailKey: "tpl.always_comb_sv",
+    standalone: false,
+    body: [
+      "always_comb begin",
+      "  ${1:y} = ${2:a};$0",
+      "end",
+    ].join("\n"),
+  },
+  {
+    id: "sv_03_always_ff",
+    order: "03",
+    trigger: "always_ff_tpl",
+    detailKey: "tpl.always_seq_sv",
+    standalone: false,
+    body: [
+      "always_ff @(posedge ${1:clk} or negedge ${2:rst_n}) begin",
+      "  if (!${2:rst_n}) begin",
+      "    ${3:q} <= '0;",
+      "  end else begin",
+      "    ${3:q} <= ${4:d};$0",
+      "  end",
+      "end",
+    ].join("\n"),
+  },
+  {
+    id: "sv_04_counter",
+    order: "04",
+    trigger: "counter_tpl",
+    detailKey: "tpl.counter",
+    standalone: true,
+    body: [
+      "module ${1:counter} (",
+      "  input  logic       ${2:clk},",
+      "  input  logic       ${3:rst_n},",
+      "  input  logic       ${4:en},",
+      "  output logic [${5:7}:0] ${6:cnt}",
+      ");",
+      "  always_ff @(posedge ${2:clk} or negedge ${3:rst_n}) begin",
+      "    if (!${3:rst_n}) begin",
+      "      ${6:cnt} <= '0;",
+      "    end else if (${4:en}) begin",
+      "      ${6:cnt} <= ${6:cnt} + 1'b1;",
+      "    end",
+      "  end$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "sv_05_fsm",
+    order: "05",
+    trigger: "fsm_tpl",
+    detailKey: "tpl.fsm",
+    standalone: true,
+    body: [
+      "module ${1:fsm_ctrl} (",
+      "  input  logic ${2:clk},",
+      "  input  logic ${3:rst_n},",
+      "  input  logic ${4:start},",
+      "  output logic ${5:done}",
+      ");",
+      "  typedef enum logic [1:0] {",
+      "    S_IDLE,",
+      "    S_RUN,",
+      "    S_DONE",
+      "  } state_t;",
+      "",
+      "  state_t state, next_state;",
+      "",
+      "  always_ff @(posedge ${2:clk} or negedge ${3:rst_n}) begin",
+      "    if (!${3:rst_n}) state <= S_IDLE;",
+      "    else state <= next_state;",
+      "  end",
+      "",
+      "  always_comb begin",
+      "    next_state = state;",
+      "    ${5:done} = 1'b0;",
+      "    case (state)",
+      "      S_IDLE: if (${4:start}) next_state = S_RUN;",
+      "      S_RUN:  next_state = S_DONE;",
+      "      S_DONE: begin",
+      "        ${5:done} = 1'b1;",
+      "        next_state = S_IDLE;",
+      "      end",
+      "      default: next_state = S_IDLE;",
+      "    endcase",
+      "  end$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "sv_06_tb",
+    order: "06",
+    trigger: "tb_tpl",
+    detailKey: "tpl.tb",
+    standalone: true,
+    body: [
+      "`timescale 1ns / 1ps",
+      "",
+      "module ${1:tb_top};",
+      "  logic clk = 1'b0;",
+      "  logic rst_n = 1'b0;",
+      "",
+      "  always #5 clk = ~clk;",
+      "",
+      "  initial begin",
+      "    \\$dumpfile(\"${1:tb_top}.vcd\");",
+      "    \\$dumpvars(0, ${1:tb_top});",
+      "    #20 rst_n = 1'b1;",
+      "    $0",
+      "    #100 \\$finish;",
+      "  end",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "sv_07_mod_param",
+    order: "07",
+    trigger: "mod_param",
+    detailKey: "tpl.mod_param",
+    standalone: true,
+    body: [
+      "module ${1:param_reg} #(",
+      "  parameter int ${2:WIDTH} = ${3:8}",
+      ") (",
+      "  input  logic                  ${4:clk},",
+      "  input  logic                  ${5:rst_n},",
+      "  input  logic [${2:WIDTH}-1:0] ${6:din},",
+      "  output logic [${2:WIDTH}-1:0] ${7:dout}",
+      ");",
+      "  always_ff @(posedge ${4:clk} or negedge ${5:rst_n}) begin",
+      "    if (!${5:rst_n}) ${7:dout} <= '0;",
+      "    else ${7:dout} <= ${6:din};",
+      "  end$0",
+      "endmodule",
+    ].join("\n"),
+  },
+  {
+    id: "sv_08_enum",
+    order: "08",
+    trigger: "enum_tpl",
+    detailKey: "tpl.enum_sv",
+    standalone: false,
+    body: [
+      "typedef enum logic [${1:1}:0] {",
+      "  ${2:IDLE},",
+      "  ${3:RUN}",
+      "} ${4:state_t};$0",
+    ].join("\n"),
+  },
+  {
+    id: "sv_09_struct",
+    order: "09",
+    trigger: "struct_tpl",
+    detailKey: "tpl.struct_sv",
+    standalone: false,
+    body: [
+      "typedef struct packed {",
+      "  logic ${1:valid};",
+      "  logic [${2:7}:0] ${3:data};",
+      "} ${4:pkt_t};$0",
+    ].join("\n"),
+  },
+  {
+    id: "sv_10_interface",
+    order: "10",
+    trigger: "interface_tpl",
+    detailKey: "tpl.interface_sv",
+    standalone: true,
+    body: [
+      "interface ${1:bus_if} (input logic ${2:clk});",
+      "  logic ${3:valid};",
+      "  logic ${4:ready};$0",
+      "endinterface",
+    ].join("\n"),
+  },
+  {
+    id: "sv_11_package",
+    order: "11",
+    trigger: "package_tpl",
+    detailKey: "tpl.package_sv",
+    standalone: true,
+    body: [
+      "package ${1:my_pkg};",
+      "  localparam int ${2:DATA_W} = ${3:8};$0",
+      "endpackage",
+    ].join("\n"),
+  },
 ];
 
 const DIRECTIVES = [
-  ["`timescale", "`timescale ${1:1ns} / ${2:1ps}", true, "設定模擬時間單位與精度"],
-  ["`define", "`define ${1:NAME} ${2:VALUE}", true, "定義巨集"],
-  ["`undef", "`undef ${1:NAME}", true, "取消巨集定義"],
-  ["`include", "`include \"${1:file.vh}\"", true, "引入標頭檔"],
-  ["`ifdef", "`ifdef ${1:MACRO}\n  $0\n`endif", true, "巨集已定義時編譯"],
-  ["`ifndef", "`ifndef ${1:MACRO}\n`define ${1:MACRO}\n$0\n`endif", true, "巨集未定義時編譯"],
-  ["`elsif", "`elsif ${1:MACRO}", true, "否則若巨集已定義"],
-  ["`else", "`else", false, "條件編譯否則分支"],
-  ["`endif", "`endif", false, "結束條件編譯"],
-  ["`default_nettype", "`default_nettype ${1:none}", true, "設定隱含連線預設型別"],
-  ["`resetall", "`resetall", false, "重設所有編譯器指令為預設值"],
-  ["`celldefine", "`celldefine", false, "標記標準元件開始"],
-  ["`endcelldefine", "`endcelldefine", false, "標記標準元件結束"],
-  ["`begin_keywords", "`begin_keywords \"${1:1800-2012}\"", true, "指定關鍵字版本範圍"],
-  ["`end_keywords", "`end_keywords", false, "結束關鍵字版本範圍"],
-  ["`pragma", "`pragma ${1:name}", true, "編譯器 pragma 指令"],
-  ["`line", "`line ${1:1} \"${2:file.v}\" ${3:0}", true, "指定原始碼行號對照"],
+  ["`timescale", "`timescale ${1:1ns} / ${2:1ps}", true, "`timescale"],
+  ["`define", "`define ${1:NAME} ${2:VALUE}", true, "`define"],
+  ["`undef", "`undef ${1:NAME}", true, "`undef"],
+  ["`include", "`include \"${1:file.vh}\"", true, "`include"],
+  ["`ifdef", "`ifdef ${1:MACRO}\n  $0\n`endif", true, "`ifdef"],
+  ["`ifndef", "`ifndef ${1:MACRO}\n`define ${1:MACRO}\n$0\n`endif", true, "`ifndef"],
+  ["`elsif", "`elsif ${1:MACRO}", true, "`elsif"],
+  ["`else", "`else", false, "`else"],
+  ["`endif", "`endif", false, "`endif"],
+  ["`default_nettype", "`default_nettype ${1:none}", true, "`default_nettype"],
+  ["`resetall", "`resetall", false, "`resetall"],
+  ["`celldefine", "`celldefine", false, "`celldefine"],
+  ["`endcelldefine", "`endcelldefine", false, "`endcelldefine"],
+  ["`begin_keywords", "`begin_keywords \"${1:1800-2012}\"", true, "`begin_keywords"],
+  ["`end_keywords", "`end_keywords", false, "`end_keywords"],
+  ["`pragma", "`pragma ${1:name}", true, "`pragma"],
+  ["`line", "`line ${1:1} \"${2:file.v}\" ${3:0}", true, "`line"],
 ];
 
 // Verilog 與 SystemVerilog 共用系統任務/函式
 const VERILOG_SYSTEM_TASKS = [
-  ["$display", "$display(\"${1:%0t}: ${2:msg}\", ${3:$time});", true, "印出訊息並換行"],
-  ["$write", "$write(\"${1:msg}\");", true, "印出訊息不換行"],
-  ["$strobe", "$strobe(\"${1:%0t}: ${2:msg}\", ${3:$time});", true, "於時間步末尾印出穩定值"],
-  ["$monitor", "$monitor(\"${1:%0t}: ${2:sig}=%0h\", $time, ${2:sig});", true, "訊號變化時自動印出"],
-  ["$finish", "$finish;", false, "結束模擬"],
-  ["$stop", "$stop;", false, "暫停模擬"],
-  ["$time", "$time", false, "目前模擬時間（64 位元整數）"],
-  ["$realtime", "$realtime", false, "目前模擬時間（實數）"],
-  ["$stime", "$stime", false, "目前模擬時間（32 位元整數）"],
-  ["$dumpfile", "$dumpfile(\"${1:tb.vcd}\");", true, "指定 VCD 波形輸出檔案"],
-  ["$dumpvars", "$dumpvars(${1:0}, ${2:tb});", true, "指定要記錄波形的模組階層"],
-  ["$dumpall", "$dumpall;", false, "立即傾印所有訊號值"],
-  ["$dumpoff", "$dumpoff;", false, "暫停波形記錄"],
-  ["$dumpon", "$dumpon;", false, "恢復波形記錄"],
-  ["$readmemh", "$readmemh(\"${1:mem.hex}\", ${2:mem});", true, "從十六進位檔案載入記憶體"],
-  ["$readmemb", "$readmemb(\"${1:mem.bin}\", ${2:mem});", true, "從二進位檔案載入記憶體"],
-  ["$clog2", "$clog2(${1:VALUE})", true, "計算以 2 為底的上取整對數"],
-  ["$signed", "$signed(${1:expr})", true, "將運算式轉為有號數"],
-  ["$unsigned", "$unsigned(${1:expr})", true, "將運算式轉為無號數"],
-  ["$random", "$random", false, "產生 32 位元有號隨機數"],
-  ["$fopen", "$fopen(\"${1:file.txt}\", \"${2:w}\")", true, "開啟檔案"],
-  ["$fclose", "$fclose(${1:fd});", true, "關閉檔案"],
-  ["$fdisplay", "$fdisplay(${1:fd}, \"${2:msg}\");", true, "寫入一行至檔案"],
-  ["$fwrite", "$fwrite(${1:fd}, \"${2:msg}\");", true, "寫入內容至檔案"],
-  ["$fscanf", "$fscanf(${1:fd}, \"${2:%h}\", ${3:val})", true, "從檔案格式化讀取"],
-  ["$feof", "$feof(${1:fd})", true, "判斷是否抵達檔案結尾"],
+  ["$display", "$display(\"${1:%0t}: ${2:msg}\", ${3:$time});", true, "comp.system_task"],
+  ["$write", "$write(\"${1:msg}\");", true, "comp.system_task"],
+  ["$strobe", "$strobe(\"${1:%0t}: ${2:msg}\", ${3:$time});", true, "comp.system_task"],
+  ["$monitor", "$monitor(\"${1:%0t}: ${2:sig}=%0h\", $time, ${2:sig});", true, "comp.system_task"],
+  ["$finish", "$finish;", false, "comp.system_task"],
+  ["$stop", "$stop;", false, "comp.system_task"],
+  ["$time", "$time", false, "comp.system_function"],
+  ["$realtime", "$realtime", false, "comp.system_function"],
+  ["$stime", "$stime", false, "comp.system_function"],
+  ["$dumpfile", "$dumpfile(\"${1:tb.vcd}\");", true, "comp.system_task"],
+  ["$dumpvars", "$dumpvars(${1:0}, ${2:tb});", true, "comp.system_task"],
+  ["$dumpall", "$dumpall;", false, "comp.system_task"],
+  ["$dumpoff", "$dumpoff;", false, "comp.system_task"],
+  ["$dumpon", "$dumpon;", false, "comp.system_task"],
+  ["$readmemh", "$readmemh(\"${1:mem.hex}\", ${2:mem});", true, "comp.system_task"],
+  ["$readmemb", "$readmemb(\"${1:mem.bin}\", ${2:mem});", true, "comp.system_task"],
+  ["$clog2", "$clog2(${1:VALUE})", true, "System function $clog2"],
+  ["$signed", "$signed(${1:expr})", true, "comp.system_function"],
+  ["$unsigned", "$unsigned(${1:expr})", true, "comp.system_function"],
+  ["$random", "$random", false, "comp.system_function"],
+  ["$fopen", "$fopen(\"${1:file.txt}\", \"${2:w}\")", true, "comp.system_function"],
+  ["$fclose", "$fclose(${1:fd});", true, "comp.system_task"],
+  ["$fdisplay", "$fdisplay(${1:fd}, \"${2:msg}\");", true, "comp.system_task"],
+  ["$fwrite", "$fwrite(${1:fd}, \"${2:msg}\");", true, "comp.system_task"],
+  ["$fscanf", "$fscanf(${1:fd}, \"${2:%h}\", ${3:val})", true, "comp.system_function"],
+  ["$feof", "$feof(${1:fd})", true, "comp.system_function"],
 ];
 
 // SystemVerilog 專屬系統任務/函式（僅於 .sv / .svh 顯示）
 const SV_ONLY_SYSTEM_TASKS = [
-  ["$bits", "$bits(${1:expr})", true, "取得型別或運算式的總位元數（SystemVerilog）"],
-  ["$size", "$size(${1:arr})", true, "取得陣列維度大小（SystemVerilog）"],
-  ["$left", "$left(${1:arr})", true, "取得陣列左邊界索引（SystemVerilog）"],
-  ["$right", "$right(${1:arr})", true, "取得陣列右邊界索引（SystemVerilog）"],
-  ["$high", "$high(${1:arr})", true, "取得陣列最大索引（SystemVerilog）"],
-  ["$low", "$low(${1:arr})", true, "取得陣列最小索引（SystemVerilog）"],
-  ["$urandom", "$urandom", false, "產生 32 位元無號隨機數（SystemVerilog）"],
-  ["$urandom_range", "$urandom_range(${1:max}, ${2:min})", true, "產生指定範圍內的無號隨機數（SystemVerilog）"],
-  ["$sformatf", "$sformatf(\"${1:%0d}\", ${2:val})", true, "回傳格式化字串（SystemVerilog）"],
-  ["$info", "$info(\"${1:message}\");", true, "輸出一般資訊診斷（SystemVerilog）"],
-  ["$warning", "$warning(\"${1:message}\");", true, "輸出警告診斷（SystemVerilog）"],
-  ["$error", "$error(\"${1:message}\");", true, "輸出錯誤診斷（SystemVerilog）"],
-  ["$fatal", "$fatal(${1:1}, \"${2:message}\");", true, "輸出致命錯誤並中止模擬（SystemVerilog）"],
-  ["$cast", "$cast(${1:dest}, ${2:src})", true, "動態型別轉換檢查（SystemVerilog）"],
-  ["$typename", "$typename(${1:expr})", true, "取得型別名稱字串（SystemVerilog）"],
-  ["$onehot", "$onehot(${1:expr})", true, "檢查是否恰好只有 1 個位元為 1（SystemVerilog）"],
-  ["$onehot0", "$onehot0(${1:expr})", true, "檢查是否至多只有 1 個位元為 1（SystemVerilog）"],
-  ["$countones", "$countones(${1:expr})", true, "計算位元值為 1 的個數（SystemVerilog）"],
-  ["$isunknown", "$isunknown(${1:expr})", true, "檢查是否含有 X 或 Z（SystemVerilog）"],
-  ["$rose", "$rose(${1:sig})", true, "檢查訊號是否正緣變化（SystemVerilog）"],
-  ["$fell", "$fell(${1:sig})", true, "檢查訊號是否負緣變化（SystemVerilog）"],
-  ["$stable", "$stable(${1:sig})", true, "檢查訊號是否維持不變（SystemVerilog）"],
-  ["$past", "$past(${1:sig})", true, "取得前一個時脈週期的訊號值（SystemVerilog）"],
+  ["$bits", "$bits(${1:expr})", true, "comp.system_sv"],
+  ["$size", "$size(${1:arr})", true, "comp.system_sv"],
+  ["$left", "$left(${1:arr})", true, "comp.system_sv"],
+  ["$right", "$right(${1:arr})", true, "comp.system_sv"],
+  ["$high", "$high(${1:arr})", true, "comp.system_sv"],
+  ["$low", "$low(${1:arr})", true, "comp.system_sv"],
+  ["$urandom", "$urandom", false, "comp.system_sv"],
+  ["$urandom_range", "$urandom_range(${1:max}, ${2:min})", true, "comp.system_sv"],
+  ["$sformatf", "$sformatf(\"${1:%0d}\", ${2:val})", true, "comp.system_sv"],
+  ["$info", "$info(\"${1:message}\");", true, "comp.system_sv"],
+  ["$warning", "$warning(\"${1:message}\");", true, "comp.system_sv"],
+  ["$error", "$error(\"${1:message}\");", true, "comp.system_sv"],
+  ["$fatal", "$fatal(${1:1}, \"${2:message}\");", true, "comp.system_sv"],
+  ["$cast", "$cast(${1:dest}, ${2:src})", true, "comp.system_sv"],
+  ["$typename", "$typename(${1:expr})", true, "comp.system_sv"],
+  ["$onehot", "$onehot(${1:expr})", true, "comp.system_sv"],
+  ["$onehot0", "$onehot0(${1:expr})", true, "SystemVerilog $onehot0"],
+  ["$countones", "$countones(${1:expr})", true, "comp.system_sv"],
+  ["$isunknown", "$isunknown(${1:expr})", true, "comp.system_sv"],
+  ["$rose", "$rose(${1:sig})", true, "comp.system_sv"],
+  ["$fell", "$fell(${1:sig})", true, "comp.system_sv"],
+  ["$stable", "$stable(${1:sig})", true, "comp.system_sv"],
+  ["$past", "$past(${1:sig})", true, "comp.system_sv"],
 ];
 
-const VERILOG_KEYWORD_SET = new Set(VERILOG_KEYWORDS.map(([word]) => word));
-const SV_KEYWORD_SET = new Set([...VERILOG_KEYWORD_SET, ...SV_ONLY_KEYWORDS.map(([word]) => word)]);
+const VERILOG_KEYWORD_SET = new Set(IEEE_1364_2005_KEYWORDS);
+const SV_KEYWORD_SET = new Set([...VERILOG_KEYWORD_SET, ...IEEE_1800_2017_SV_ONLY_KEYWORDS]);
 
 function keywordSetFor(dialect) {
   return dialect === "systemverilog" ? SV_KEYWORD_SET : VERILOG_KEYWORD_SET;
@@ -611,6 +720,9 @@ export function isInsideCommentOrString(text, offset) {
         i++;
       } else if (ch === "\"") {
         state = "string";
+      } else if (ch === "\\") {
+        // 跳脫識別字可包含斜線和引號，直到空白才結束。
+        while (i + 1 < limit && !/\s/.test(text[i + 1])) i++;
       }
     } else if (state === "line_comment") {
       if (ch === "\n") state = "code";
@@ -621,7 +733,7 @@ export function isInsideCommentOrString(text, offset) {
       }
     } else if (state === "string") {
       if (ch === "\\") {
-        i++;
+        i += next === "\r" && text[i + 2] === "\n" ? 2 : 1;
       } else if (ch === "\"" || ch === "\n") {
         state = "code";
       }
@@ -748,12 +860,12 @@ export function extractSymbols(text, dialect = "systemverilog") {
   // 1. 巨集定義 `define NAME ...
   for (const match of text.matchAll(/^[ \t]*`define[ \t]+([A-Za-z_][A-Za-z0-9_$]*)(\([^)\r\n]*\))?/gm)) {
     const [, name, params = ""] = match;
-    macros.set(name, { name, detail: `巨集 \`define ${name}${params}` });
+    macros.set(name, { name, detail: t("comp.macro_detail", { name, params }) });
   }
 
   const code = stripCommentsAndStrings(text);
 
-  // 2. module / interface 宣告與埠口（Verilog 模式僅掃描 module，避免誤把名為 interface 的識別符當關鍵字）
+  // 2. module / interface 宣告與埠口
   const moduleHeaderPattern = dialect === "systemverilog"
     ? /\b(module|interface)\s+(?:(?:automatic|static)\s+)?([A-Za-z_][A-Za-z0-9_$]*)\s*(?:#\s*\(([\s\S]*?)\)\s*)?(?:\(([\s\S]*?)\))?\s*;/g
     : /\b(module)\s+(?:automatic\s+)?([A-Za-z_][A-Za-z0-9_$]*)\s*(?:#\s*\(([\s\S]*?)\)\s*)?(?:\(([\s\S]*?)\))?\s*;/g;
@@ -830,17 +942,17 @@ export function extractSymbols(text, dialect = "systemverilog") {
     addSymbol(match[2], match[1] === "function" ? KIND.FUNCTION : KIND.METHOD, match[1]);
     if (match[3]) {
       for (const arg of parseModulePorts(match[3], dialect)) {
-        addSymbol(arg.name, KIND.VARIABLE, `${match[2]} 參數 (${arg.detail})`);
+        addSymbol(arg.name, KIND.VARIABLE, `${match[2]} (${arg.detail})`);
       }
     }
   }
 
-  // 5b. for 迴圈區域變數（例如 for (int idx = 0; ...) 或 for (integer i = 0; ...)）
+  // 5b. for 迴圈區域變數
   const forVarPattern = dialect === "systemverilog"
     ? /\bfor\s*\(\s*(?:int|integer|byte|shortint|longint|logic|bit|genvar)\s+(?:signed|unsigned\s+)?(?:\[[^\]]*\]\s*)?([A-Za-z_][A-Za-z0-9_$]*)\s*=/g
     : /\bfor\s*\(\s*(?:integer|genvar)\s+([A-Za-z_][A-Za-z0-9_$]*)\s*=/g;
   for (const match of code.matchAll(forVarPattern)) {
-    addSymbol(match[1], KIND.VARIABLE, "迴圈區域變數");
+    addSymbol(match[1], KIND.VARIABLE, t("comp.loop_var"));
   }
 
   // 6. 訊號與變數宣告（依方言只辨識合法型別關鍵字，確保 .v 中 `wire logic;` 會擷取 `logic` 為變數名）
@@ -893,18 +1005,29 @@ function detectInstantiatedModule(textBeforeCursor, dialect) {
 }
 
 /**
- * 比對候選標籤與前綴，回傳排序權重（null 表示不匹配）。
- * 0 = 完全前綴匹配（區分大小寫），1 = 不分大小寫前綴匹配，2 = 首字元相同且為子序列匹配。
+ * 嚴格前綴比對（用於保留字，避免 `mod` 鬆散子序列配出冷門字 `macromodule`）。
+ * @param {string} label 候選標籤
+ * @param {string} prefix 目前輸入前綴
+ * @returns {number | null} 0=精確前綴、1=不分大小寫前綴、null=不匹配
+ */
+function matchPrefixScore(label, prefix) {
+  if (!prefix) return 0;
+  if (label.startsWith(prefix)) return 0;
+  if (label.toLowerCase().startsWith(prefix.toLowerCase())) return 1;
+  return null;
+}
+
+/**
+ * 比對一般符號與模板標籤（支援前綴與首字元相同的子序列）。
  * @param {string} label 候選標籤
  * @param {string} prefix 目前輸入前綴
  * @returns {number | null} 匹配分數
  */
 function matchScore(label, prefix) {
-  if (!prefix) return 0;
-  if (label.startsWith(prefix)) return 0;
+  const strict = matchPrefixScore(label, prefix);
+  if (strict !== null) return strict;
   const lowLabel = label.toLowerCase();
   const lowPrefix = prefix.toLowerCase();
-  if (lowLabel.startsWith(lowPrefix)) return 1;
   if (lowLabel[0] !== lowPrefix[0]) return null;
   let p = 0;
   for (let i = 0; i < lowLabel.length && p < lowPrefix.length; i++) {
@@ -913,16 +1036,18 @@ function matchScore(label, prefix) {
   return p === lowPrefix.length ? 2 : null;
 }
 
+/** 判斷游標是否緊接數字語元，避免把數字的一部分當成識別字。 */
+const NUMBER_PREFIX = /(?<![A-Za-z0-9_$\\])(?:(?:[0-9][0-9_]*[ \t]*)?'(?:[sS]?(?:[bBoOdDhH][ \t]*[0-9a-fA-FxXzZ?_]*)?|[01xXzZ])?|(?:[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9][0-9_]*)(?:[eE][+-]?[0-9_]*)?(?:[munpf]s?|s)?)$/;
+
 /**
  * 建立 Verilog / SystemVerilog 補全狀態機，處理 Winc 文件追蹤與 `winc/completion` 請求。
  * @param {function(object): void} send Winc JSON-RPC 傳送函式
- * @returns {{ handle: function(object): boolean, complete: function(object): { items: object[], isIncomplete: boolean }, getDocument: function(number): object | undefined }}
+ * @returns {{ handle: function(object): boolean, complete: function(object): { items: object[], isIncomplete: boolean }, getDocument: function(number): object | undefined, getAllDocuments: function(): object[] }}
  */
 export function completionProvider(send, options = {}) {
   const getExternalSymbols = typeof options.getExternalSymbols === "function"
     ? options.getExternalSymbols
     : null;
-  /** @type {Map<number, { document: number, revision: number, path: string, uri: string, name: string, language: string, dialect: "verilog" | "systemverilog" | "verilog-ams", text: string, index: ReturnType<typeof extractSymbols> | null }>} */
   const docs = new Map();
 
   function getIndex(doc) {
@@ -948,8 +1073,8 @@ export function completionProvider(send, options = {}) {
     const beforeInLine = lineText.slice(0, cursorOffsetInLine);
     const absoluteOffset = positionToOffset(doc.text, { line: lineNum, column: colNum });
 
-    if (isInsideCommentOrString(doc.text, absoluteOffset)) {
-      return { items: [], isIncomplete: false };
+    if (NUMBER_PREFIX.test(beforeInLine) || isInsideCommentOrString(doc.text, absoluteOffset)) {
+      return { items: [], isIncomplete: false, keep: [] };
     }
 
     const trigger = params?.trigger ?? "invoked";
@@ -982,9 +1107,18 @@ export function completionProvider(send, options = {}) {
       const fullPrefix = directiveMatch[0];
       const range = makeRange(directiveMatch.index);
       for (const [label, insertText, snippet, detail] of DIRECTIVES) {
-        const score = matchScore(label, fullPrefix);
+        const score = matchPrefixScore(label, fullPrefix);
         if (score === null) continue;
-        pushItem("0", score, { label, kind: KIND.KEYWORD, detail, insertText, snippet, range, filterText: label });
+        pushItem("0", score, {
+          label,
+          kind: KIND.KEYWORD,
+          detail,
+          insertText,
+          snippet,
+          range,
+          filterText: label,
+          documentation: snippet ? formatSnippetDocumentation(insertText, dialect) : undefined,
+        });
       }
       const sources = [[doc, "1"], ...[...docs.values()].filter((d) => d.document !== doc.document).map((d) => [d, "2"])];
       for (const [sourceDoc, prio] of sources) {
@@ -1014,10 +1148,21 @@ export function completionProvider(send, options = {}) {
       const fullPrefix = sysMatch[0];
       const range = makeRange(sysMatch.index);
       const tasks = isSv ? [...VERILOG_SYSTEM_TASKS, ...SV_ONLY_SYSTEM_TASKS] : VERILOG_SYSTEM_TASKS;
-      for (const [label, insertText, snippet, detail] of tasks) {
-        const score = matchScore(label, fullPrefix);
+      for (const [label, body, snippet, detailKey] of tasks) {
+        const detail = t(detailKey, { name: label });
+        const insertText = snippet ? body.replace(/\$(?=[A-Za-z_])/g, "\\$") : body;
+        const score = matchPrefixScore(label, fullPrefix);
         if (score === null) continue;
-        pushItem("0", score, { label, kind: KIND.FUNCTION, detail, insertText, snippet, range, filterText: label });
+        pushItem("0", score, {
+          label,
+          kind: KIND.FUNCTION,
+          detail,
+          insertText,
+          snippet,
+          range,
+          filterText: label,
+          documentation: snippet ? formatSnippetDocumentation(insertText, dialect) : undefined,
+        });
       }
       return finalize(candidates);
     }
@@ -1092,19 +1237,19 @@ export function completionProvider(send, options = {}) {
       return finalize(candidates);
     }
 
-    // 情境 5：一般識別字、方言專屬模板與關鍵字
-    const wordMatch = /([A-Za-z_][A-Za-z0-9_$]*)$/.exec(beforeInLine);
+    // 情境 5：一般識別字、常用關鍵字、跨檔符號、冷門關鍵字與階梯模板
+    const wordMatch = /(?<![A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_$]*)$/.exec(beforeInLine);
     const prefix = wordMatch ? wordMatch[1] : "";
     if (!prefix && trigger !== "invoked" && character !== "#") {
       return { items: [], isIncomplete: false };
     }
     const range = makeRange(wordMatch ? wordMatch.index : cursorOffsetInLine);
 
-    // 5a. 目前文件的符號（使用者自訂名稱永遠優先且不被 SV 關鍵字清單誤濾）
+    // 5a. 目前文件的符號會立即更新。完全相符優先，其次讓核心關鍵字排在同樣只符合前綴的符號前。
     for (const sym of currentIndex.symbols.values()) {
       const score = matchScore(sym.name, prefix);
       if (score === null) continue;
-      pushItem("0", score, {
+      pushItem("1", score, {
         label: sym.name,
         kind: sym.kind,
         detail: sym.detail,
@@ -1115,19 +1260,45 @@ export function completionProvider(send, options = {}) {
       });
     }
 
-    // 5b. 其他已開啟文件的符號（跨檔案模組等；Verilog 檔不混入他檔 SV interface/typedef/enum/struct）
+    // 5b. 標準保留字只接受前綴相符，核心字優先於同分符號，冷門字放在跨檔符號後。
+    const isAms = dialect === "verilog-ams";
+    const keywordEntries = [
+      ...IEEE_1364_2005_KEYWORDS.map((w) => [w, "kw.verilog_std"]),
+      ...(isSv ? IEEE_1800_2017_SV_ONLY_KEYWORDS.map((w) => [w, "kw.sv_std"]) : []),
+      ...(isAms ? VERILOG_AMS_ONLY_KEYWORDS.map((w) => [w, "kw.ams_std"]) : []),
+    ];
+    for (const [word, fallbackKey] of keywordEntries) {
+      const score = matchPrefixScore(word, prefix);
+      if (score === null) continue;
+      const isCore = CORE_RTL_KEYWORDS.has(word);
+      const prio = isCore ? "0" : "3";
+      const tier = isCore ? "0" : COMMON_KEYWORDS.has(word) ? "1" : "2";
+      const lenPad = String(word.length).padStart(3, "0");
+      pushItem(prio, score, {
+        label: word,
+        kind: KIND.KEYWORD,
+        detail: keywordDetail(word, fallbackKey),
+        insertText: word,
+        snippet: false,
+        range,
+        filterText: word,
+        sortText: `${score}${prio}_${tier}_${lenPad}_${word.toLowerCase()}`,
+      }, `kw:${word}`);
+    }
+
+    // 5c. 其他已開啟文件的符號（優先度 2：跨檔案模組等）
     const crossFileKinds = isSv
       ? [KIND.MODULE, KIND.INTERFACE, KIND.TYPE_PARAMETER, KIND.ENUM, KIND.STRUCT, KIND.CONSTANT, KIND.FUNCTION, KIND.METHOD]
       : [KIND.MODULE, KIND.CONSTANT, KIND.FUNCTION, KIND.METHOD];
     for (const other of docs.values()) {
       if (other.document === doc.document) continue;
       const otherIdx = getIndex(other);
-      const fileTag = other.path ? basename(other.path) : (other.name || "其他檔案");
+      const fileTag = other.path ? basename(other.path) : (other.name || t("comp.other_file"));
       for (const sym of otherIdx.symbols.values()) {
         if (!crossFileKinds.includes(sym.kind)) continue;
         const score = matchScore(sym.name, prefix);
         if (score === null) continue;
-        pushItem("1", score, {
+        pushItem("2", score, {
           label: sym.name,
           kind: sym.kind,
           detail: `${sym.detail} (${fileTag})`,
@@ -1139,7 +1310,7 @@ export function completionProvider(send, options = {}) {
       }
     }
 
-    // 5b-2. 外部符號提供者（例如 Universal Ctags 索引的未開啟專案檔案）
+    // 5c-2. 外部符號提供者（優先度 2：Universal Ctags 索引的未開啟專案檔案；不壓過核心關鍵字）
     if (getExternalSymbols && prefix) {
       try {
         const external = getExternalSymbols(doc, dialect) || [];
@@ -1147,10 +1318,10 @@ export function completionProvider(send, options = {}) {
           if (!sym?.name) continue;
           const score = matchScore(sym.name, prefix);
           if (score === null) continue;
-          pushItem("1", score, {
+          pushItem("2", score, {
             label: sym.name,
             kind: sym.kind ?? KIND.VARIABLE,
-            detail: sym.detail ?? "Ctags 符號",
+            detail: sym.detail ?? t("comp.ctags_symbol"),
             insertText: sym.name,
             snippet: false,
             range,
@@ -1162,47 +1333,22 @@ export function completionProvider(send, options = {}) {
       }
     }
 
-    // 5c. 依副檔名區分的標準保留字（.v/.vh 僅 IEEE 1364-2005；.sv/.svh 含 IEEE 1800-2017；.vams/.va 含 Verilog-AMS）
-    // 關鍵字排在模板之前，且同分時以字詞長度由短到長排序（確保 `assign` / `always` 永遠排在模板之前）。
-    const isAms = dialect === "verilog-ams";
-    const keywords = isSv
-      ? [...VERILOG_KEYWORDS, ...SV_ONLY_KEYWORDS]
-      : isAms
-        ? [...VERILOG_KEYWORDS, ...VERILOG_AMS_KEYWORDS]
-        : VERILOG_KEYWORDS;
-    for (const [word, detail] of keywords) {
-      const score = matchScore(word, prefix);
+    // 5d. 階梯式可編譯程式碼模板（優先度 4，依 01→11 由簡到進階排序，並附帶 Markdown 程式碼預覽）
+    const templates = isAms ? AMS_FRAGMENTS : [...(isSv ? SV_TEMPLATES : VERILOG_TEMPLATES), ...VERILOG_FRAGMENTS];
+    for (const tpl of templates) {
+      const score = matchScore(tpl.trigger, prefix);
       if (score === null) continue;
-      const tier = CORE_RTL_KEYWORDS.has(word) ? "0" : "1";
-      const lenPad = String(word.length).padStart(3, "0");
-      pushItem("2", score, {
-        label: word,
-        kind: KIND.KEYWORD,
-        detail,
-        insertText: word,
-        snippet: false,
-        range,
-        filterText: word,
-        sortText: `${score}2_${tier}_${lenPad}_${word.toLowerCase()}`,
-      }, `kw:${word}`);
-    }
-
-    // 5d. 依副檔名區分的常用程式碼模板（Verilog vs SystemVerilog），排在對應純關鍵字之後
-    const dialectSnippets = isSv ? SV_SNIPPETS : VERILOG_SNIPPETS;
-    for (const [id, triggerPrefix, body, detail] of dialectSnippets) {
-      const score = matchScore(triggerPrefix, prefix);
-      if (score === null) continue;
-      const lenPad = String(triggerPrefix.length).padStart(3, "0");
-      pushItem("3", score, {
-        label: triggerPrefix,
+      pushItem("4", score, {
+        label: tpl.trigger,
         kind: KIND.SNIPPET,
-        detail: `${detail}（模板）`,
-        insertText: body,
+        detail: `${t(tpl.detailKey)} (${t("tpl.tag")})`,
+        documentation: formatSnippetDocumentation(tpl.body, dialect),
+        insertText: tpl.body,
         snippet: true,
         range,
-        filterText: triggerPrefix,
-        sortText: `${score}3_${lenPad}_${triggerPrefix.toLowerCase()}`,
-      }, `snippet:${id}`);
+        filterText: tpl.trigger,
+        sortText: `${score}4_${tpl.order}_${tpl.trigger.toLowerCase()}`,
+      }, `snippet:${tpl.id}`);
     }
 
     return finalize(candidates);
@@ -1269,7 +1415,7 @@ export function completionProvider(send, options = {}) {
         try {
           send({ id, result: complete(params) });
         } catch (error) {
-          send({ id, error: { code: -32603, message: `補全處理失敗：${error.message}` } });
+          send({ id, error: { code: -32603, message: t("comp.error", { error: error.message }) } });
         }
       }
       return true;

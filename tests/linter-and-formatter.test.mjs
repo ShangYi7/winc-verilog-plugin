@@ -10,12 +10,15 @@ import {
   runLinter,
 } from "../plugins/verilog/linter.mjs";
 import { buildFullDocumentEdits, formatVerilogSource } from "../plugins/verilog/formatter.mjs";
+import { setLocale } from "../plugins/verilog/i18n.mjs";
+
+setLocale("en-US");
 
 test("parseSafeArgs 正確切分安全參數並攔截 shell 注入字元", () => {
   assert.deepEqual(parseSafeArgs("-Wall --timing \"-DNAME=1\""), ["-Wall", "--timing", "-DNAME=1"]);
-  assert.throws(() => parseSafeArgs("-Wall; whoami"), /不安全/);
-  assert.throws(() => parseSafeArgs("-Wall | cat"), /不安全/);
-  assert.throws(() => parseSafeArgs("`id`"), /不安全/);
+  assert.throws(() => parseSafeArgs("-Wall; whoami"), /forbidden characters/);
+  assert.throws(() => parseSafeArgs("-Wall | cat"), /forbidden characters/);
+  assert.throws(() => parseSafeArgs("`id`"), /forbidden characters/);
 });
 
 test("[真實工具 iverilog] 驗證正常編譯、語法錯誤診斷、includeDir 與 defines", () => {
@@ -213,8 +216,33 @@ test("[模擬] 多 Formatter 轉接驗證（verible-verilog-format / verilog-for
     runner: () => ({ error: new Error("ENOENT") }),
   });
   assert.equal(rFail.ok, false);
-  assert.match(rFail.error, /無法執行/);
+  assert.match(rFail.error, /Could not run istyle/);
 
   // 5. 無變動時回傳空 edits
   assert.deepEqual(buildFullDocumentEdits(src, src), []);
+});
+
+test("內建格式化只修改行首縮排，重複執行結果一致", () => {
+  const source = "module demo (\r\ninput x,\noutput y\r\n);\nwire \\a(if) ;\nassign y = x; // 保留空白  \n/* 圖示\n  +----+  \n*/\r\nendmodule\r\n";
+  const missing = (id) => ({ command: id, source: "missing", found: false });
+  const result = formatVerilogSource(source, { formatter: "auto" }, { detector: missing, runner: () => assert.fail("內建格式化不應啟動任何工具") });
+  assert.equal(result.formatter, "builtin");
+  assert.equal(result.text, "module demo (\r\n    input x,\n    output y\r\n  );\n  wire \\a(if) ;\n  assign y = x; // 保留空白  \n  /* 圖示\n  +----+  \n*/\r\nendmodule\r\n");
+  assert.deepEqual(formatVerilogSource(result.text, { formatter: "builtin" }).edits, []);
+  const macro = "`define STR(x) `\"x`\"\nmodule demo;\ninitial $display(`STR(\n  1));\nendmodule\n";
+  assert.equal(formatVerilogSource(macro, { formatter: "builtin" }).text, macro);
+});
+
+test("格式化自動選擇順序、顯式設定優先，以及工具啟動失敗時回落", () => {
+  const present = new Set(["verible-format", "verilog-format", "istyle"]);
+  const detector = (id) => ({ command: id, source: "PATH", found: present.has(id) });
+  const source = "module m;\nwire a;\nendmodule\n";
+  assert.equal(formatVerilogSource(source, {}, { detector, runner: (command) => {
+    assert.equal(command, "verible-format");
+    return { error: new Error("ENOENT") };
+  } }).fallbackFrom, "verible-verilog-format");
+  assert.equal(formatVerilogSource(source, { formatterPath: "C:/tools/iStyle.exe" }, { runner: (command) => {
+    assert.equal(command, "C:/tools/iStyle.exe");
+    return { status: 0, stdout: source };
+  } }).formatter, "istyle");
 });

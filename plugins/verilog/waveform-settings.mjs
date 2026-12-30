@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { adjustRange, MAX_VISIBLE, visibleSignals } from "./waveform-view.mjs";
@@ -19,11 +20,11 @@ export function readView(source) {
   const path = settingsPath(source);
   const entry = lstatSync(path, { throwIfNoEntry: false });
   if (!entry) return null;
-  if (!entry.isFile() || entry.size > MAX_BYTES) throw new Error("檢視設定檔無法讀取。");
+  if (!entry.isFile() || entry.size > MAX_BYTES) throw new Error(t("view.invalid"));
   const fd = openSync(path, "r");
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error("檢視設定檔無法讀取。");
+    if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error(t("view.invalid"));
     const buffer = Buffer.alloc(stat.size + 1);
     let count = 0;
     while (count < buffer.length) {
@@ -31,9 +32,9 @@ export function readView(source) {
       if (!bytes) break;
       count += bytes;
     }
-    if (count > stat.size) throw new Error("檢視設定檔正在變更，請重試。");
+    if (count > stat.size) throw new Error(t("view.changed"));
     const view = JSON.parse(buffer.toString("utf8", 0, count));
-    if (view?.format !== FORMAT || view.version !== 1) throw new Error("這個檔案不是 verilog 的檢視設定。");
+    if (view?.format !== FORMAT || view.version !== 1) throw new Error(t("view.format"));
     return view;
   } finally {
     closeSync(fd);
@@ -83,7 +84,7 @@ export function saveView(state) {
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
   }
-  if (!readView(state.path)) throw new Error("檢視設定檔已被移動，請重試。");
+  if (!readView(state.path)) throw new Error(t("view.moved"));
   const temporary = `${destination}.${randomUUID()}.tmp`;
   writeFileSync(temporary, view, { flag: "wx" });
   try {

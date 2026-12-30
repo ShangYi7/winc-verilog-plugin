@@ -1,10 +1,12 @@
 import { loadProject, PRECOMPILED_DUT } from "./project-settings.mjs";
 import { decodeToolOutput, normalizeDiagnostics } from "./diagnostics.mjs";
+import { detectProjectFacts, detectTool } from "./auto-detect.mjs";
+import { t } from "./i18n.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { basename, dirname, extname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
 /**
  * 執行 Icarus 工具，保留 Winc 擷取檔案與行號所需的原始輸出。
@@ -14,7 +16,12 @@ import { basename, dirname, extname, isAbsolute, join } from "node:path";
  * @returns {number} 工具的結束碼
  */
 function runTool(program, args, cwd, write) {
-  const result = spawnSync(program, args, {
+  const { command, found } = detectTool(program);
+  if (!found) {
+    write(`${program}: ${t("simulation.tool_missing")}\n`, true);
+    return 1;
+  }
+  const result = spawnSync(command, args, {
     cwd,
     input: "",
     timeout: 30_000,
@@ -29,11 +36,11 @@ function runTool(program, args, cwd, write) {
   if (stderr) write(normalizeDiagnostics(stderr, cwd, { runtime }), true);
   if (result.error) {
     const message = {
-      ENOENT: "找不到執行檔，請確認工具已加入 PATH。",
-      ETIMEDOUT: "執行超過 30 秒，已停止。",
-      ENOBUFS: "輸出超過 1 MiB，已停止。",
+      ENOENT: t("simulation.tool_missing"),
+      ETIMEDOUT: t("simulation.timeout"),
+      ENOBUFS: t("simulation.output_limit"),
     }[result.error.code] ?? result.error.message;
-    write(`${program}：${message}\n`, true);
+    write(`${program}: ${message}\n`, true);
   }
   return result.status ?? 1;
 }
@@ -43,16 +50,21 @@ function runTool(program, args, cwd, write) {
  * @param {string | undefined} sourcePath Winc 傳入的檔案絕對路徑
  * @returns {number} 編譯或模擬的結束碼
  */
-export function runTestbench(sourcePath, write = (text, error) => (error ? process.stderr : process.stdout).write(text), mode = "run") {
+export function runTestbench(sourcePath, write = (text, error) => (error ? process.stderr : process.stdout).write(text), mode = "run", workspaceRoot = "") {
   if (!sourcePath || !isAbsolute(sourcePath) || ![".v", ".sv"].includes(extname(sourcePath).toLowerCase())) {
-    write("請開啟並儲存一份 Verilog 或 SystemVerilog testbench。\n", true);
+    write(`${t("simulation.open_saved")}\n`, true);
     return 1;
   }
 
   const workingDirectory = dirname(sourcePath);
   const project = loadProject(sourcePath);
-  const compileDirectory = project ? dirname(project.path) : workingDirectory;
-  const fileList = join(workingDirectory, "iverilog.f");
+  const localList = join(workingDirectory, "iverilog.f");
+  const relativeSource = workspaceRoot && isAbsolute(workspaceRoot) ? relative(workspaceRoot, sourcePath) : "";
+  const root = relativeSource && !isAbsolute(relativeSource) && relativeSource !== ".." && !relativeSource.startsWith(`..${sep}`) ? workspaceRoot : workingDirectory;
+  const facts = project ? null : detectProjectFacts(root, sourcePath);
+  const rootList = join(root, "iverilog.f");
+  const fileList = existsSync(localList) ? localList : facts?.filelists.includes(rootList) ? rootList : "";
+  const compileDirectory = project ? dirname(project.path) : mode !== "check" && fileList ? dirname(fileList) : workingDirectory;
   const activeSource = realpathSync(sourcePath);
   const generated = mode === "stimulus" || sourcePath.endsWith(".winc-tb.sv");
   const dutSource = generated && sourcePath.endsWith(".winc-tb.sv") ? sourcePath.slice(0, -".winc-tb.sv".length) : "";
@@ -60,7 +72,7 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
   const sources = project ? [...project.sources] : [];
   // NOTE: 直接以命令列傳入待測模組並略過 `include，避免 Windows 非 UTF-8 環境下中文檔名 include 失敗。
   const precompiled = Boolean(resolvedDut);
-  const options = project?.options ?? [];
+  const options = project?.options ?? (facts?.includeDirs ?? []).flatMap((dir) => ["-I", dir]);
   const top = generated && mode !== "check" ? ["-s", "winc_stimulus_tb"]
     : mode === "check" && project?.top ? ["-s", project.top] : [];
   if (mode === "check") {
@@ -70,7 +82,7 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
       : [...(precompiled ? ["-D", PRECOMPILED_DUT, resolvedDut] : []), activeSource];
     return runTool("iverilog", ["-g2012", "-tnull", ...top, ...options, ...checkArgs], compileDirectory, write);
   }
-  const dependencies = !project && existsSync(fileList) ? ["-f", fileList] : [];
+  const dependencies = !project && fileList ? ["-f", fileList] : [];
   if (resolvedDut && !sources.includes(resolvedDut)) sources.push(resolvedDut);
   if (!sources.includes(activeSource)) sources.push(activeSource);
   const argumentsForProject = [...options, ...(precompiled ? ["-D", PRECOMPILED_DUT] : []), ...dependencies, ...sources];
@@ -83,7 +95,7 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
 
     // -n 把 $stop 視為結束，避免背景指令停在互動提示。
     const status = runTool("vvp", ["-n", executable], workingDirectory, write);
-    if (status === 0) write(`模擬已結束（${basename(sourcePath)}）。\n`, false);
+    if (status === 0) write(`${t("simulation.finished", { file: basename(sourcePath) })}\n`, false);
     return status;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -91,8 +103,8 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) try {
-  process.exitCode = runTestbench(process.argv[2], undefined, process.argv[3] === "--check" ? "check" : process.argv[3] === "--stimulus" ? "stimulus" : "run");
+  process.exitCode = runTestbench(process.argv[2], undefined, process.argv[3] === "--check" ? "check" : process.argv[3] === "--stimulus" ? "stimulus" : "run", process.argv[4]);
 } catch (error) {
-  process.stderr.write(`無法執行 testbench：${error.message}\n`);
+  process.stderr.write(`${t("simulation.error", { detail: error.message })}\n`);
   process.exitCode = 1;
 }

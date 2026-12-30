@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
@@ -139,10 +140,10 @@ export function runCtagsOnFiles(filePaths, options = {}) {
     shell: false,
   });
   if (res.error) {
-    return { ok: false, symbols: [], error: `無法執行 Universal Ctags（${exe}）：${res.error.message}` };
+    return { ok: false, symbols: [], error: t("ctags.exec", { command: exe, detail: res.error.message }) };
   }
   if (res.status !== 0 && !res.stdout) {
-    return { ok: false, symbols: [], error: (res.stderr || `ctags 結束碼 ${res.status}`).trim() };
+    return { ok: false, symbols: [], error: (res.stderr || t("ctags.exit", { status: res.status })).trim() };
   }
   return { ok: true, symbols: parseCtagsJsonOutput(res.stdout) };
 }
@@ -154,10 +155,10 @@ export function runCtagsOnFiles(filePaths, options = {}) {
  * @returns {{ ok: boolean, symbols: Array<object>, error?: string }}
  */
 export function indexFileWithCtags(filePath, options = {}) {
-  if (!filePath) return { ok: false, symbols: [], error: "未指定檔案路徑。" };
+  if (!filePath) return { ok: false, symbols: [], error: t("ctags.no_path") };
   const abs = resolve(filePath);
   const st = statSync(abs, { throwIfNoEntry: false });
-  if (!st?.isFile()) return { ok: false, symbols: [], error: `找不到檔案：${abs}` };
+  if (!st?.isFile()) return { ok: false, symbols: [], error: t("ctags.not_found", { path: abs }) };
   const cacheKey = `${options.ctagsPath || "ctags"}::${abs}`;
   const cached = fileCache.get(cacheKey);
   if (!options.force && cached && cached.mtimeMs === st.mtimeMs) {
@@ -312,10 +313,10 @@ export function readDefinitionContext(filePath, line, radius = 3) {
  */
 export function formatHoverMarkdown(sym) {
   const ctx = readDefinitionContext(sym.path, sym.line, 1);
-  const scopeText = sym.scope ? `（所屬 ${sym.scopeKind || "scope"} \`${sym.scope}\`）` : "";
+  const scopeText = sym.scope ? t("ctags.scope", { kind: sym.scopeKind ?? "", name: sym.scope }) : "";
   const lines = [
     `**${sym.name}** \`${sym.kind}\`${scopeText}`,
-    `位置：\`${basename(sym.path)}:${sym.line}\``,
+    t("ctags.location", { location: `${basename(sym.path)}:${sym.line}` }),
   ];
   if (ctx.declaration) {
     lines.push("", "```systemverilog", ctx.declaration, "```");

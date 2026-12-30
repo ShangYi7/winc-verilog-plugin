@@ -5,6 +5,8 @@ import { dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { decodeToolOutput } from "./diagnostics.mjs";
 import { parseConfiguredMacros } from "./preprocessor.mjs";
 import { loadProject } from "./project-settings.mjs";
+import { detectProjectFacts, resolveBestLinter } from "./auto-detect.mjs";
+import { t } from "./i18n.mjs";
 
 const UNSAFE_ARG_RE = /[;&|`$\r\n\0<>]/;
 
@@ -27,7 +29,7 @@ export function parseSafeArgs(raw) {
     const trimmed = tok.trim();
     if (!trimmed) continue;
     if (UNSAFE_ARG_RE.test(trimmed)) {
-      throw new Error(`偵測到不安全的工具參數：「${trimmed}」包含禁止字元。`);
+      throw new Error(t("tool.unsafe_args", { argument: trimmed }));
     }
     safe.push(trimmed);
   }
@@ -46,10 +48,12 @@ export function resolveLintContext(filePath, settings = {}, workspaceRoot = "") 
   const includeSet = new Set([dirname(filePath)]);
   const defineMap = new Map();
   let projectSources = [];
+  let hasProjectSettings = false;
 
   try {
     const project = loadProject(filePath);
     if (project) {
+      hasProjectSettings = true;
       projectSources = project.sources || [];
       for (let i = 0; i < (project.options?.length ?? 0) - 1; i += 2) {
         if (project.options[i] === "-I") includeSet.add(project.options[i + 1]);
@@ -74,6 +78,8 @@ export function resolveLintContext(filePath, settings = {}, workspaceRoot = "") 
         includeSet.add(candidate);
       }
     }
+  } else if (!hasProjectSettings) {
+    for (const dir of detectProjectFacts(workspaceRoot || baseDir, filePath).includeDirs) includeSet.add(dir);
   }
 
   for (const name of parseConfiguredMacros(settings.defines)) {
@@ -187,7 +193,7 @@ export function buildLinterCommand(linter, filePath, ctx = {}) {
     };
   }
 
-  throw new Error(`不支援的 Linter：${linter}`);
+  throw new Error(t("tool.unsupported_linter", { linter }));
 }
 
 function makeDiag(path, line, column, severity, message, code = "") {
@@ -317,7 +323,11 @@ export function groupDiagnosticsForWinc(entries, targetFile, revision) {
  * @returns {{ ok: boolean, linter: string, files: object[], rawOutput: string, error?: string, tempCleaned: boolean }}
  */
 export function runLinter(filePath, settings = {}, options = {}) {
-  const linter = String(settings.linter || "iverilog").toLowerCase();
+  const selected = resolveBestLinter(settings, options);
+  const linter = selected.id;
+  if (selected.wslRequested && !selected.inWsl) {
+    return { ok: false, linter, files: [], rawOutput: "", error: t("tool.wsl_missing", { linter }), tempCleaned: true };
+  }
   if (linter === "none") {
     return {
       ok: true,
@@ -326,6 +336,9 @@ export function runLinter(filePath, settings = {}, options = {}) {
       rawOutput: "",
       tempCleaned: true,
     };
+  }
+  if (!selected.found && !options.runner) {
+    return { ok: false, linter, files: [], rawOutput: "", error: t("tool.lint_error", { command: selected.command, detail: t("simulation.tool_missing") }), tempCleaned: true };
   }
 
   let extraArgs;
@@ -341,12 +354,6 @@ export function runLinter(filePath, settings = {}, options = {}) {
   let tempCleaned = !needsTemp;
 
   try {
-    const spec = buildLinterCommand(linter, filePath, {
-      includeDirs: ctx.includeDirs,
-      defines: ctx.defines,
-      extraArgs,
-      tempDir,
-    });
     const execFn = options.runner || ((cmd, args, cwd) => spawnSync(cmd, args, {
       cwd,
       timeout: 20000,
@@ -354,19 +361,41 @@ export function runLinter(filePath, settings = {}, options = {}) {
       windowsHide: true,
       shell: false,
     }));
-    const res = execFn(spec.command, spec.args, spec.cwd);
+    let source = filePath;
+    let includeDirs = ctx.includeDirs;
+    const wslArgs = selected.wslDistro ? ["--distribution", selected.wslDistro] : [];
+    const hostPaths = new Map();
+    if (selected.inWsl) {
+      // 只轉換外掛產生的路徑。使用者自行指定的工具參數已是目標環境的語法。
+      const linuxPath = (path) => {
+        const result = execFn("wsl", [...wslArgs, "--exec", "wslpath", "-a", "-u", path], dirname(filePath));
+        const converted = decodeToolOutput(result.stdout).trim();
+        if (result.error || result.status !== 0 || !converted.startsWith("/")) throw new Error(t("tool.wsl_path", { path }));
+        hostPaths.set(converted, path);
+        return converted;
+      };
+      source = linuxPath(filePath);
+      includeDirs = includeDirs.map(linuxPath);
+    }
+    const spec = buildLinterCommand(linter, source, { includeDirs, defines: ctx.defines, extraArgs, tempDir });
+    const command = options.runner && !options.detector && !settings.linterPath ? spec.command : (selected.command || spec.command);
+    const hostCwd = selected.inWsl ? dirname(filePath) : spec.cwd;
+    const res = selected.inWsl
+      ? execFn("wsl", [...wslArgs, "--exec", selected.command, ...spec.args], hostCwd)
+      : execFn(command, spec.args, hostCwd);
     if (res.error) {
       return {
         ok: false,
         linter,
         files: [],
         rawOutput: "",
-        error: `找不到或無法執行 Linter「${spec.command}」：${res.error.message}`,
+        error: t("tool.lint_error", { command, detail: res.error.message }),
         tempCleaned: false,
       };
     }
-    const combined = `${decodeToolOutput(res.stdout)}\n${decodeToolOutput(res.stderr)}`.trim();
-    const parsed = parseLinterOutput(linter, combined, filePath, spec.cwd);
+    let combined = `${decodeToolOutput(res.stdout)}\n${decodeToolOutput(res.stderr)}`.trim();
+    for (const [linux, host] of hostPaths) combined = combined.replaceAll(linux, host);
+    const parsed = parseLinterOutput(linter, combined, filePath, hostCwd);
     return {
       ok: true,
       linter,
@@ -374,6 +403,8 @@ export function runLinter(filePath, settings = {}, options = {}) {
       rawOutput: combined,
       tempCleaned: true,
     };
+  } catch (error) {
+    return { ok: false, linter, files: [], rawOutput: "", error: error.message, tempCleaned: true };
   } finally {
     if (tempDir) {
       rmSync(tempDir, { recursive: true, force: true });

@@ -1,7 +1,9 @@
-import { spawn, spawnSync } from "node:child_process";
+import { t } from "./i18n.mjs";
+import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { createConnection } from "node:net";
 import { extname } from "node:path";
+import { detectTool } from "./auto-detect.mjs";
 
 export const BUILTIN_VCD_MAX_BYTES = 16 * 1024 * 1024;
 export const DEFAULT_WCP_PORT = 54322;
@@ -15,14 +17,7 @@ export function isProgramAvailable(command) {
   if (!command || typeof command !== "string") return false;
   const cmd = command.trim();
   if (!cmd) return false;
-  const checker = process.platform === "win32" ? "where" : "which";
-  const res = spawnSync(checker, [cmd], {
-    encoding: "utf8",
-    timeout: 4000,
-    windowsHide: true,
-    shell: false,
-  });
-  return !res.error && res.status === 0;
+  return detectTool(cmd, { explicitPath: cmd }).found;
 }
 
 /**
@@ -52,16 +47,20 @@ export function chooseWaveformViewer(waveformPath, settings = {}, options = {}) 
       candidates.push("surfer", "gtkwave");
     }
     for (const cmd of candidates) {
-      if (probe(cmd)) return cmd;
+      if (options.probe && probe(cmd)) return cmd;
+      if (!options.probe) {
+        const found = detectTool(cmd, { explicitPath: cmd === customPath ? cmd : "" });
+        if (found.found && !/\.(cmd|bat)$/i.test(found.command)) return found.command;
+      }
     }
     return null;
   };
 
   if (requested === "builtin") {
     if (ext === ".fst") {
-      throw new Error("Winc 內建波形檢視器僅支援 VCD，請改用外部波形檢視器（如 Surfer 或 GTKWave）開啟 FST。");
+      throw new Error(t("viewer.fst_builtin"));
     }
-    return { mode: "builtin", reason: "已指定使用 Winc 內建波形檢視器。" };
+    return { mode: "builtin", reason: t("viewer.builtin") };
   }
 
   if (requested === "vaporview" || requested === "wcp") {
@@ -70,7 +69,7 @@ export function chooseWaveformViewer(waveformPath, settings = {}, options = {}) 
       mode: "wcp",
       host: "127.0.0.1",
       port,
-      reason: `透過 WCP v0 loopback（127.0.0.1:${port}）載入波形至 VaporView。`,
+      reason: t("viewer.wcp", { port }),
     };
   }
 
@@ -81,21 +80,21 @@ export function chooseWaveformViewer(waveformPath, settings = {}, options = {}) 
         mode: "wcp",
         host: "127.0.0.1",
         port,
-        reason: `透過 WCP v0 loopback（127.0.0.1:${port}）載入波形至 VaporView。`,
+        reason: t("viewer.wcp", { port }),
       };
     }
     const cmd = resolveExternal(requested === "external" ? settingMode : requested);
     if (!cmd) {
-      throw new Error("找不到可用的外部波形檢視器（請安裝 Surfer 或 GTKWave、啟動 VaporView WCP，或在設定指定 externalWaveformViewerPath）。");
+      throw new Error(t("viewer.unavailable"));
     }
-    return { mode: "external", command: cmd, reason: `使用外部波形檢視器 ${cmd}。` };
+    return { mode: "external", command: cmd, reason: t("viewer.external", { command: cmd }) };
   }
 
   // auto 模式：本機 <= 16 MiB 的 VCD 優先使用內建互動檢視器；FST 或超大 VCD 自動轉外部檢視器
   const info = statFn(waveformPath);
   const tooLarge = info && typeof info.size === "number" && info.size > BUILTIN_VCD_MAX_BYTES;
   if (ext === ".vcd" && !tooLarge) {
-    return { mode: "builtin", reason: "自動選擇：本機 VCD 符合內建檢視器範圍。" };
+    return { mode: "builtin", reason: t("viewer.auto_builtin") };
   }
   const externalCmd = resolveExternal("auto");
   if (externalCmd) {
@@ -103,14 +102,14 @@ export function chooseWaveformViewer(waveformPath, settings = {}, options = {}) 
       mode: "external",
       command: externalCmd,
       reason: ext === ".fst"
-        ? `自動選擇：FST 波形交由外部檢視器 ${externalCmd} 開啟。`
-        : `自動選擇：VCD 超過 16 MiB，交由外部檢視器 ${externalCmd} 開啟。`,
+        ? t("viewer.external_fst", { command: externalCmd })
+        : t("viewer.external_large", { command: externalCmd }),
     };
   }
   if (ext === ".fst") {
-    throw new Error("FST 格式需要外部檢視器（Surfer 或 GTKWave），目前系統未偵測到可用工具。");
+    throw new Error(t("viewer.fst_missing"));
   }
-  throw new Error("此 VCD 檔案超過內建檢視器 16 MiB 上限，且系統未安裝 Surfer 或 GTKWave 外部檢視器。");
+  throw new Error(t("viewer.large_missing"));
 }
 
 /**
@@ -173,7 +172,7 @@ export async function resolveWaveformViewer(waveformPath, settings = {}, options
         mode: "wcp",
         host: "127.0.0.1",
         port,
-        reason: `自動選擇：偵測到可用的 VaporView WCP 端點（127.0.0.1:${port}），優先使用 VaporView 開啟。`,
+        reason: t("viewer.wcp_auto", { port }),
       };
     }
   }
@@ -198,7 +197,7 @@ export function launchExternalWaveformViewer(command, waveformPath, spawner = sp
     if (typeof child?.unref === "function") child.unref();
     return { ok: true, command, args: [waveformPath] };
   } catch (err) {
-    return { ok: false, command, args: [waveformPath], error: `無法啟動 ${command}：${err.message}` };
+    return { ok: false, command, args: [waveformPath], error: t("viewer.launch_error", { command, detail: err.message }) };
   }
 }
 
@@ -229,7 +228,7 @@ export function sendWcpLoad(waveformPath, options = {}) {
 
     const socket = createConnection({ host, port });
     const timer = setTimeout(() => {
-      finish({ ok: false, host, port, error: `連線 WCP 端點 ${host}:${port} 逾時。` });
+      finish({ ok: false, host, port, error: t("viewer.wcp_timeout", { host, port }) });
     }, timeoutMs);
 
     const writeMsg = (obj) => {
@@ -254,7 +253,7 @@ export function sendWcpLoad(waveformPath, options = {}) {
           continue;
         }
         if (msg.type === "error") {
-          finish({ ok: false, host, port, error: `WCP 伺服器回報錯誤：${msg.message || JSON.stringify(msg)}` });
+          finish({ ok: false, host, port, error: t("viewer.wcp_error", { detail: msg.message || JSON.stringify(msg) }) });
           return;
         }
         if (msg.type === "greeting" && !greetingReceived) {
@@ -278,7 +277,7 @@ export function sendWcpLoad(waveformPath, options = {}) {
         ok: false,
         host,
         port,
-        error: `無法連線 VaporView WCP 端點 ${host}:${port}（${err.code || err.message}）。請確認已啟用 vaporview.wcp.enabled 並設定相同 port。`,
+        error: t("viewer.wcp_connect", { host, port, detail: err.code || err.message }),
       });
     });
   });

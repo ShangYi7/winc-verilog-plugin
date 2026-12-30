@@ -1,17 +1,19 @@
 # verilog
 
+[與 VS Code HDL 外掛的功能比較](PARITY.md)
+
 在 Winc 編輯 Verilog、SystemVerilog、Verilog-AMS、VHDL、Tcl 與約束／清單檔案時，提供多語言語法高亮、完整標準保留字與符號補全、程式碼片段、前處理器非作用區域淡化、Universal Ctags 導覽與模組實例化、多 Linter 即時／手動診斷、多 Formatter 格式化、多外部 LSP 整合、VCD 內建／外部波形檢視、模擬刺激編輯、testbench 執行與只讀環境診斷（Doctor）。
 
 ## 語法高亮與副檔名
 
-- **內建語言沿用與擴充**：Verilog / SystemVerilog（`.v`、`.vh`、`.vl`、`.sv`、`.svh`、`.svp`）、VHDL（`.vhd`、`.vhdl`）、Tcl（`.tcl`、`.tk`、`.do`）。
+- **內建語言沿用與擴充**：Verilog / SystemVerilog（`.v`、`.vh`、`.vl`、`.sv`、`.svh`、`.svp`）、VHDL（`.vhd`、`.vhdl`、`.vho`）、Tcl（`.tcl`、`.tk`、`.do`、`.tm`）。
 - **插件原創 Winc `.syntax` 語法定義**：Verilog-AMS（`.vams`、`.va`）、UCF（`.ucf`）、SDC（`.sdc`）、XDC（`.xdc`）、UPF（`.upf`）、Verilog filelist（`.f`、`.fl`、`.flist`、`verible.filelist`、`iverilog.f`）。
 
 ## 完整標準保留字補全與程式碼片段
 
 - 依副檔名嚴格分流保留字表：`.v`／`.vh`／`.vl` 涵蓋完整 IEEE 1364-2005 保留字（不混入 SystemVerilog 專屬字）；`.sv`／`.svh`／`.svp` 涵蓋完整 IEEE 1800-2017 SystemVerilog 保留字；`.vams`／`.va` 涵蓋 Verilog-AMS 保留字。
-- 輸入前綴（如 `ass`）時優先提示純關鍵字（`assign`），接受後將 `ass` 完整替換為 `assign`，不重複前綴也不誤展開模板；指令模板（如 `assign_stmt`、`always_pos`、`always_ff_blk`）另以清楚名稱呈現。
-- 靜態程式碼片段涵蓋 Verilog（`snippets/verilog.json`）與 Verilog-AMS（`snippets/verilog-ams.json`），SystemVerilog 專屬模板依副檔名由補全引擎動態提供。
+- 輸入前綴（如 `ass`）時優先提示純關鍵字（`assign`），接受後將 `ass` 完整替換為 `assign`，不重複前綴也不誤展開模板；常用關鍵字優先於只符合前綴的訊號，例如 `mod` 首選 `module`。
+- Verilog 與 SystemVerilog 提供基礎模組、組合與時序區塊、計數器、FSM、testbench 與參數化模組。候選先顯示程式碼，插入後可以用 Tab 在欄位間移動。
 
 ## 前處理器巨集與非作用區域淡化
 
@@ -21,13 +23,13 @@
 ## Universal Ctags 符號導覽與模組實例化
 
 - 需安裝 [Universal Ctags](https://ctags.io/) 並設於 `PATH`（或於 `ctagsPath` 指定路徑）。
-- **跨檔補全**：自動將工作區 Ctags 符號納入補全候選。
+- **跨檔補全**：開啟 `ctagsCompletion` 後，打字時可搜尋未開啟檔案的 Ctags 符號。
 - **編輯器選單入口**：「Verilog：前往文件符號（Ctags）」、「Verilog：查看游標處符號資訊（Hover / Ctags）」、「Verilog：跳轉到符號定義（Ctags）」、「Verilog：預覽符號定義（Peek / Ctags）」及「Verilog：選擇模組並插入實例（Ctags）」（支援 ANSI 與非 ANSI 埠口解析，以 snippet 插入具名參數與具名埠口連線）。
 
 ## 多 Linter 與多 Formatter
 
-- **可選 Linter**（設定 `linter`）：`iverilog`、`verilator`、`modelsim`（`vlog`）、`xvlog`（Vivado）、`slang`、`verible`（`verible-verilog-lint`）或 `none`。可設定開檔（`lintOnOpen`）、儲存（`lintOnSave`）自動執行，亦可透過「Verilog：立即執行 Linter 檢查」手動重跑；支援 `includeDirs`、巨集與安全參數過濾，`xvlog`／`vlog` 自動於獨立暫存目錄執行並清理。
-- **可選 Formatter**（設定 `formatter`）：`verible-verilog-format`、`verilog-format` 或 `istyle`（`iStyle`），透過 Winc 原生 `main.formatting` 支援格式化文件與儲存時格式化。
+- **可選 Linter**（設定 `linter`）：`iverilog`、`verilator`、`modelsim`（`vlog`）、`xvlog`（Vivado）、`slang`、`verible`（`verible-verilog-lint`）、`auto` 或 `none`。可設定開檔（`lintOnOpen`）、儲存（`lintOnSave`）自動執行，亦可透過「Verilog：立即執行 Linter 檢查」手動重跑；支援 `includeDirs`、巨集與安全參數過濾，`xvlog`／`vlog` 自動於獨立暫存目錄執行並清理。
+- **可選 Formatter**（設定 `formatter`）：`auto` 依序找 Verible、verilog-format 和 iStyle。SystemVerilog／Verilog-AMS 的自動模式選 Verible 或內建縮排。也可直接選 `builtin` 或指定外部工具，並在 Doctor 查看選用結果。
 
 ## 多外部語言伺服器（LSP）
 
@@ -40,21 +42,21 @@
 
 ## 環境診斷（Doctor）
 
-- 透過「Verilog：執行環境診斷（Doctor）」或開啟「Verilog 環境診斷 (Doctor)」頁面，以**嚴格只讀模式**檢查全部外部工具、Universal Ctags、WSL、`winc-verilog.json`、`includeDirs` 與目前設定摘要，絕不建立或修改任何 HDL 檔案。
+- 從檔案樹右鍵開啟 Doctor，可唯讀查看外部工具、WSL、目前設定、頂層模組、testbench、標頭資料夾、filelist 和波形路徑。
 
 ## 安裝
 
-1. 從 [Verible 發行頁](https://github.com/chipsalliance/verible/releases) 下載適用的版本。把執行檔所在資料夾加到 `PATH`，再重新啟動 Winc。
-2. 在 Winc 0.4.x 開啟「設定 → 插件 → 新增插件 → 載入開發插件」，選取 `plugins/verilog` 並啟用。
-3. 開啟 Verilog 專案資料夾，再打開一份 `.v` 或 `.sv` 檔。
+1. 確認 `node` 可以從 `PATH` 執行。基本補全、預覽和內建格式化使用外掛已提供的程式。
+2. 在 Winc 0.4.x 開啟「設定 → 插件 → 新增插件 → 載入開發插件」，選取 `plugins/verilog` 並啟用。更新既有開發外掛時，依提示重新允許主行程啟動，或移除後重新載入。
+3. 開啟 Verilog 專案資料夾，再打開一份 `.v` 或 `.sv` 檔。如需 Verible 的診斷或完整格式化，可另外安裝 [Verible](https://github.com/chipsalliance/verible/releases)。
 
 ## 使用
 
 - **打字自動補全與程式碼片段**。在 `.v`、`.vh`、`.sv`、`.svh` 編輯時一打字就會自動彈出補全清單，也能隨時按 `Ctrl+Space` 手動叫出。
-  - **Verilog／SystemVerilog 依副檔名分流**：即使 Winc 將兩者都歸類為 Verilog 語言，插件仍依檔案副檔名區分。`.v` 與 `.vh` 只顯示 Verilog 共用關鍵字、系統任務與 Verilog 模板（如 `always_pos`、`always_star`），不會混入 `logic`、`always_ff`、`always_comb`、`interface` 等 SystemVerilog 專屬關鍵字，也不會誤濾你在 `.v` 中自訂的同名訊號（例如 `wire logic;`）。`.sv` 與 `.svh` 則提供完整的 SystemVerilog 關鍵字、系統函式、模板與 `pkg::` 套件成員補全。
+  - **Verilog／SystemVerilog 依副檔名分流**：即使 Winc 將兩者都歸類為 Verilog 語言，插件仍依檔案副檔名區分。`.v` 與 `.vh` 只顯示 Verilog 共用關鍵字、系統任務與 Verilog 模板（如 `always_seq_tpl`、`always_comb_tpl`），不會混入 `logic`、`always_ff`、`always_comb`、`interface` 等 SystemVerilog 專屬關鍵字，也不會誤濾你在 `.v` 中自訂的同名訊號（例如 `wire logic;`）。`.sv` 與 `.svh` 則提供完整的 SystemVerilog 關鍵字、系統函式、模板與 `pkg::` 套件成員補全。
   - **候選排序與觸發**：輸入前綴（例如 `alw`）時，普通關鍵字（如 `always`，接受後只插入 `always`）優先排在模板之前；檔案內宣告的訊號、參數、模組、巨集與跨檔模組也會即時列入候選。輸入 `.` 可在模組實例化中提示具名埠口連線，輸入 `` ` `` 可補全編譯器指令與 `` `define `` 巨集，輸入 `$` 可補全系統任務與函式，輸入 `:`（`::`）可在 SystemVerilog 補全套件成員。在註解或字串內打字不會誤彈出提示。
-  - **必要相依性與權限**：`verible-verilog-ls` 本身不提供 LSP 補全，本功能透過 Winc 0.4.x 原生 `main.completion` 與 `contributes.snippets` 實作，不影響既有的 Verible 診斷與格式化（若同時使用其他支援補全的語言伺服器，Winc 會自動合併兩邊候選）。動態補全需要 `node` 在 `PATH` 裡；從舊版升級時，請到「設定 → 插件」核准新版啟用權限後即會生效。
-- **格式化**。在「設定 → 格式化 → 格式化工具」的 Verilog 那一列選 Verible。Windows 和 Linux 可按 `Ctrl+Alt+L` 整理整份檔案。若想在儲存時整理，再開啟「儲存時 → 格式化」。
+  - **必要相依性與權限**：`verible-verilog-ls` 本身不提供 LSP 補全，本功能透過 Winc 0.4.x 原生 `main.completion` 實作，不影響既有的 Verible 診斷與格式化（若同時使用其他支援補全的語言伺服器，Winc 會自動合併兩邊候選）。動態補全需要 `node` 在 `PATH` 裡；從舊版升級時，請到「設定 → 插件」核准新版啟用權限後即會生效。
+- **格式化**。從 Winc 的「格式化」指令整理文件，Windows 和 Linux 預設是 `Ctrl+Alt+L`。若 Winc 設有其他格式化工具，先把該語言列改回自動，以使用本外掛的格式化工具。若想在儲存時整理，再開啟「儲存時 → 格式化」。
 - **即時診斷**。在「設定 → 語言伺服器」確認選用 `verible-verilog-ls`，並依提示啟用。試著移除一個分號，再到「問題」面板查看訊息。
 - **編譯檢查**。安裝 [Icarus Verilog](https://steveicarus.github.io/iverilog/) 並把 `iverilog` 加到 `PATH`。在 `.v` 或 `.sv` 檔的指令面板執行「Verilog：檢查目前檔案」。Winc 會先儲存檔案再檢查。這適合能獨立編譯的模組。多檔專案與自訂編譯參數請走專案自己的編譯指令。
 
@@ -64,7 +66,7 @@ Winc 把 `.v`、`.vh`、`.sv`、`.svh` 都歸到 Verilog。標頭檔若只有一
 
 安裝 Icarus Verilog 與 Node.js，把 `iverilog`、`vvp` 和 `node` 加到 `PATH`。開啟 testbench，在指令面板執行「Verilog：執行目前的 testbench」，確認後就會開始編譯和模擬。成功時會跳出輸出視窗。編譯失敗時，可從「問題」面板跳到錯誤位置。
 
-若 testbench 需要其他模組，在 testbench 同一層放一個 `iverilog.f`，用 Icarus 的命令檔格式列出相依檔案。路徑從 testbench 所在的資料夾算起，目前開啟的 testbench 會自動加入編譯。若需要指定頂層模組，可在清單中用 `-s` 指定。
+若 testbench 需要其他模組，在 testbench 同一層或專案根目錄放 `iverilog.f`，以 Icarus 命令檔格式列出相依檔案。路徑從清單所在資料夾算起，目前開啟的 testbench 會另外加入編譯。若需要指定頂層模組，可在清單中用 `-s` 指定。
 
 模擬會在 testbench 所在的資料夾執行。`$dumpfile` 等系統任務可能寫入檔案，請執行你信任的 testbench。編譯與模擬各自最多執行 30 秒。
 

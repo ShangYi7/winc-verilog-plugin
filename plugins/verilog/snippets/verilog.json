@@ -1,33 +1,24 @@
 {
-  "Initial Block": {
-    "prefix": "initial",
-    "body": [
-      "initial begin",
-      "  $0",
-      "end"
-    ],
-    "description": "模擬初始化區塊"
-  },
   "Begin End": {
-    "prefix": "begin",
+    "prefix": "begin_blk",
     "body": [
       "begin",
       "  $0",
       "end"
     ],
-    "description": "begin ... end 區塊"
+    "description": "begin ... end block"
   },
   "If Block": {
-    "prefix": "if",
+    "prefix": "if_blk",
     "body": [
       "if (${1:cond}) begin",
       "  $0",
       "end"
     ],
-    "description": "if 條件區塊"
+    "description": "if (...) begin ... end"
   },
   "If-Else Block": {
-    "prefix": "ifelse",
+    "prefix": "ifelse_blk",
     "body": [
       "if (${1:cond}) begin",
       "  $2",
@@ -35,10 +26,10 @@
       "  $0",
       "end"
     ],
-    "description": "if ... else 條件區塊"
+    "description": "if (...) else begin ... end"
   },
   "Case Statement": {
-    "prefix": "case",
+    "prefix": "case_blk",
     "body": [
       "case (${1:sel})",
       "  ${2:2'b00}: begin",
@@ -49,10 +40,10 @@
       "  end",
       "endcase"
     ],
-    "description": "case 多路分支"
+    "description": "case (...) multi-way branch"
   },
   "Casez Statement": {
-    "prefix": "casez",
+    "prefix": "casez_blk",
     "body": [
       "casez (${1:sel})",
       "  ${2:4'b1???}: begin",
@@ -63,10 +54,10 @@
       "  end",
       "endcase"
     ],
-    "description": "casez 含不關心位元的多路分支"
+    "description": "casez (...) don't-care branch"
   },
   "Generate For": {
-    "prefix": "generate",
+    "prefix": "genfor",
     "body": [
       "genvar ${1:i};",
       "generate",
@@ -75,62 +66,18 @@
       "  end",
       "endgenerate"
     ],
-    "description": "generate for 硬體產生區塊"
-  },
-  "Module Template": {
-    "prefix": "module_tpl",
-    "body": [
-      "module ${1:mod_name} #(",
-      "  parameter ${2:WIDTH} = ${3:8}",
-      ") (",
-      "  input  wire ${4:clk},",
-      "  input  wire ${5:rst_n},",
-      "  output reg  [${2:WIDTH}-1:0] ${6:out}",
-      ");",
-      "  $0",
-      "endmodule"
-    ],
-    "description": "標準 Verilog 模組宣告模板"
-  },
-  "Testbench Template": {
-    "prefix": "tb_tpl",
-    "body": [
-      "`timescale 1ns / 1ps",
-      "",
-      "module ${1:tb_dut};",
-      "  reg clk = 0;",
-      "  always #5 clk = ~clk;",
-      "",
-      "  initial begin",
-      "    \\$dumpfile(\"${1:tb_dut}.vcd\");",
-      "    \\$dumpvars(0, ${1:tb_dut});",
-      "    $0",
-      "    #100 \\$finish;",
-      "  end",
-      "endmodule"
-    ],
-    "description": "基礎 Verilog testbench 模板"
-  },
-  "Localparam": {
-    "prefix": "localparam",
-    "body": "localparam ${1:NAME} = ${2:0};$0",
-    "description": "區域常數宣告"
-  },
-  "Parameter": {
-    "prefix": "parameter",
-    "body": "parameter ${1:NAME} = ${2:8}$0",
-    "description": "模組參數宣告"
+    "description": "generate for loop block"
   },
   "VCD Dump": {
-    "prefix": "dump",
+    "prefix": "vcd_dump",
     "body": [
       "\\$dumpfile(\"${1:tb}.vcd\");",
       "\\$dumpvars(0, ${2:tb});$0"
     ],
-    "description": "加入 VCD 波形輸出系統任務"
+    "description": "VCD waveform dump ($dumpfile / $dumpvars)"
   },
   "Header Include Guard": {
-    "prefix": "ifndef",
+    "prefix": "ifndef_guard",
     "body": [
       "`ifndef ${1:HEADER_VH}",
       "`define ${1:HEADER_VH}",
@@ -139,11 +86,11 @@
       "",
       "`endif"
     ],
-    "description": "標頭檔防重複引入巨集"
+    "description": "Header include guard (`ifndef / `define / `endif)"
   },
   "Timescale Directive": {
-    "prefix": "timescale",
+    "prefix": "timescale_dir",
     "body": "`timescale ${1:1ns} / ${2:1ps}$0",
-    "description": "設定模擬時間單位與精度"
+    "description": "Simulation timescale directive"
   }
 }

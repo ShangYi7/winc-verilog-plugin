@@ -1,6 +1,23 @@
 # 更新紀錄
 
+## 2026-12-31（開發中）
+
+- 輸入 `mod` 時，外掛把 `module` 排在同樣只符合前綴的 `mode`、`modport` 和 `macromodule` 前。片段統一經過外掛補全入口，Winc 在數字、註解與字串內收不到外掛的關鍵字和片段候選。測試逐個用 Icarus 驗證 18 個 Verilog 與 SystemVerilog 階梯模板。
+- Doctor 可從檔案樹直接打開。排除測試平台的實例引用後，待測模組仍可列為設計頂層。Winc 只傳簡中語系時，外掛的執行期介面會辨識設定中的繁中標籤。新增 `.vho` 與 `.tm` 對應，並記錄上游功能差距與更新所需的啟動權限。
+- 修改檔案
+  - `plugins/verilog/auto-detect.mjs`、`plugins/verilog/completion.mjs`、`plugins/verilog/doctor.mjs`、`plugins/verilog/formatter.mjs`、`plugins/verilog/i18n.mjs`、`plugins/verilog/linter.mjs`、`plugins/verilog/plugin.json`、`plugins/verilog/run-testbench.mjs`
+  - `plugins/verilog/README.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/CHANGELOG.md`
+  - `tests/completion-and-syntax.test.mjs`、`tests/waveform-router-and-doctor.test.mjs`
+
 ## 2026-12-30（開發中）
+
+- 新增免外部工具的內建縮排。格式化會保留行尾與換行格式，遇到可能因空白而改變內容的巨集時保留原文。自動模式偵測外部格式化工具，並記錄上次使用的工具。Doctor 列出安裝位置、WSL 發行版、標頭資料夾、檔案清單及波形候選。Icarus 模擬可找專案根目錄的 `iverilog.f`，外部波形入口可接收 FST。開檔、存檔檢查與跨檔 Ctags 補全需啟用才執行。
+- Winc 初始化時讀取語系。外掛的補全說明、診斷、設定、波形、刺激與專案錯誤提供繁中、簡中和英文文案。
+- 修改檔案
+  - `plugins/verilog/auto-detect.mjs`、`plugins/verilog/builtin-formatter.mjs`、`plugins/verilog/completion.mjs`、`plugins/verilog/ctags.mjs`、`plugins/verilog/doctor.mjs`、`plugins/verilog/formatter.mjs`、`plugins/verilog/i18n.mjs`、`plugins/verilog/linter.mjs`、`plugins/verilog/open-waveform.mjs`、`plugins/verilog/plugin.json`、`plugins/verilog/preprocessor.mjs`、`plugins/verilog/project-settings.mjs`、`plugins/verilog/run-testbench.mjs`
+  - `plugins/verilog/locales/en-US.json`、`plugins/verilog/locales/zh-CN.json`、`plugins/verilog/locales/zh-TW.json`、`plugins/verilog/snippets/verilog.json`、`plugins/verilog/snippets/verilog-ams.json`
+  - `plugins/verilog/stimulus-model.mjs`、`plugins/verilog/stimulus-page.mjs`、`plugins/verilog/waveform-data.mjs`、`plugins/verilog/waveform-settings.mjs`、`plugins/verilog/waveform-viewer-router.mjs`、`plugins/verilog/CHANGELOG.md`
+  - `tests/completion-and-syntax.test.mjs`、`tests/linter-and-formatter.test.mjs`、`tests/plugin-e2e.test.mjs`、`tests/waveform-router-and-doctor.test.mjs`
 
 - 依真實工具實測結果修正 `hdl_checker`、`tclsp` 與 `verilog-format` 整合細節：
   - 於 `plugin.json` 移除 `hdl_checker` 無效的 `--lsp` 參數並補上 `rootMarkers`（`.hdl_checker.config`、`_hdl_checker.config`），實測 `hdl_checker 0.7.5` 預設以 LSP stdio 啟動並正常推送 `textDocument/publishDiagnostics`。
