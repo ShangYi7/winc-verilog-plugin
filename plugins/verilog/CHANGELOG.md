@@ -3,7 +3,7 @@
 ## 2026-12-30（開發中）
 
 - 依真實工具實測結果修正 `hdl_checker`、`tclsp` 與 `verilog-format` 整合細節：
-  - 於 `plugin.json` 移除 `hdl_checker` 無效的 `--lsp` 參數（實測 `hdl_checker 0.7.5` 預設即以 LSP stdio 啟動，傳入 `--lsp` 會回報 `unrecognized arguments`）。
+  - 於 `plugin.json` 移除 `hdl_checker` 無效的 `--lsp` 參數並補上 `rootMarkers`（`.hdl_checker.config`、`_hdl_checker.config`），實測 `hdl_checker 0.7.5` 預設以 LSP stdio 啟動並正常推送 `textDocument/publishDiagnostics`。
   - 於 `doctor.mjs` 將 `tclsp` 探測參數由 `--version` 修正為 `--help`（實測官方 `tclint` 提供的 `tclsp` 不接受 `--version`）。
   - 於 `formatter.mjs` 支援 `verilog-format` 的 `formatterPath` 直接指向官方 `verilog-format.jar` 時自動透過 `java -jar` 執行（並維持暫存檔隔離不修改原檔）。
 - 修正重複補全模板並補齊 `auto` 波形模式 VaporView WCP 優先與回落內建：
