@@ -2,6 +2,10 @@
 
 ## 2026-12-30（開發中）
 
+- 新增 VCD 內建／外部波形檢視器自動選擇與各入口、6 種外部 LSP 設定與只讀 Doctor 診斷工具：
+  - 建立 `waveform-viewer-router.mjs` 支援 `auto`、`builtin`、`surfer`、`gtkwave`、`custom` 模式，本機 16 MiB 以內 VCD 自動用內建互動檢視器、FST 或超大 VCD 自動轉外部檢視器；提供「開啟波形（依設定自動選擇）」、「使用內建波形檢視器開啟」、「使用外部波形檢視器開啟」與內建波形頁的「外部檢視器」按鈕。
+  - 於 `plugin.json` 的 `contributes.languageServers` 註冊 `verible-verilog-ls`、`svls`、`veridian`、`hdl_checker`、`vhdl_ls` 與 `tclsp` 共 6 種可選外部 LSP，並以設定項條件切換。
+  - 建立 `doctor.mjs` 與專屬 `doctor` 頁面，只讀檢查所有外部工具、Universal Ctags、WSL、專案設定與 `includeDirs`，確保絕不修改任何 HDL 檔案。
 - 新增多 Linter 與多 Formatter 引擎：
   - 建立 `linter.mjs` 支援可選 Icarus（`iverilog`）、Verilator（`verilator`）、ModelSim（`vlog`）、Vivado（`xvlog`）、Slang（`slang`）與 Verible（`verible-verilog-lint`），於開檔、儲存自動執行並提供右鍵／指令「Verilog：立即執行 Linter 檢查」手動重跑；整合 `includeDirs`、巨集定義與安全參數過濾（拒絕 shell 注入字元），`xvlog` 與 `vlog` 自動於獨立暫存目錄執行並清理，並透過 `winc/setDiagnostics` 推送至 Winc 問題面板。
   - 建立 `formatter.mjs` 並接上 Winc 原生 `main.formatting`（`winc/format`），支援可選 `verible-verilog-format`、`verilog-format`（安全暫存檔隔離）與 `iStyle`。
@@ -10,6 +14,8 @@
 - 補齊 10 種 HDL 與約束／清單檔案語法高亮與副檔名對應：延用 Winc 內建 `verilog`（補 `.vl`、`.svp`）、`vhdl`、`tcl`（補 `.do`），並新增原創 Winc `.syntax` 語法定義供 Verilog-AMS（`.vams`、`.va`）、UCF（`.ucf`）、SDC（`.sdc`）、XDC（`.xdc`）、UPF（`.upf`）與 Verilog filelist（`.f`、`.fl`、`.flist`、`verible.filelist`、`iverilog.f`）使用。
 - 補齊完整標準保留字補全與程式碼片段：於 `completion.mjs` 完整納入 IEEE 1364-2005 Verilog-2005 保留字、IEEE 1800-2017 SystemVerilog 專屬保留字與 Verilog-AMS 保留字，並依副檔名嚴格分流；調整高頻核心關鍵字權重與模板標籤，確保輸入 `ass` 時優先出現純關鍵字 `assign` 且接受後精準替換為 `assign`，不重複前綴也不誤展開模板；新增 `snippets/verilog-ams.json` 並擴充 `snippets/verilog.json`。
 - 修改檔案
+  - plugins/verilog/waveform-viewer-router.mjs
+  - plugins/verilog/doctor.mjs
   - plugins/verilog/linter.mjs
   - plugins/verilog/formatter.mjs
   - plugins/verilog/ctags.mjs
@@ -31,6 +37,7 @@
   - tests/preprocessor.test.mjs
   - tests/ctags.test.mjs
   - tests/linter-and-formatter.test.mjs
+  - tests/waveform-router-and-doctor.test.mjs
 
 ## 2026-12-30（0.14.0）
 

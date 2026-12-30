@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, extname } from "node:path";
 import { completionProvider, KIND } from "./completion.mjs";
+import { buildDoctorPageNodes, runDoctor } from "./doctor.mjs";
 import { formatVerilogSource } from "./formatter.mjs";
 import { runLinter } from "./linter.mjs";
 import {
@@ -17,16 +18,20 @@ import { buildInactiveHighlightPayloads, loadProjectMacros, parseConfiguredMacro
 import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
 import { applyView, captureView, RADICES, readView, saveView } from "./waveform-settings.mjs";
+import { chooseWaveformViewer, launchExternalWaveformViewer } from "./waveform-viewer-router.mjs";
 import { stimulusPage, timeAt, validFrame } from "./stimulus-page.mjs";
 import { adjustRange, drawFrame, MAX_VISIBLE, nearestEdge, ticksLabel, valueAt, visibleSignals, zoom } from "./waveform-view.mjs";
 
 const PAGE = "waveform";
 const PEEK_PAGE = "peek";
+const DOCTOR_PAGE = "doctor";
 const tabs = new Map();
 const peekTabs = new Map();
+const doctorTabs = new Set();
 const pendingRequests = new Map();
 let nextRequestId = 100000;
 let lastPeekData = null;
+let lastActiveFile = "";
 
 function send(message) {
   const payload = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -211,6 +216,7 @@ function render(tab, state) {
       button("snap", state.snap ? "吸附開" : "吸附關"),
       button("grid", state.grid ? "格線開" : "格線關"),
       button("save-view", "儲存檢視"),
+      button("open-external", "外部檢視器"),
     ]));
     const range = `${ticksLabel(state.trace, state.start)} – ${ticksLabel(state.trace, Math.min(state.stop, state.trace.end))}`;
     const position = (cursor) => cursor === null ? "—" : ticksLabel(state.trace, cursor);
@@ -286,6 +292,14 @@ function clicked(tab, state, id) {
       } catch (error) {
         state.message = `無法儲存檢視：${error.message}`;
       }
+    } else if (id === "open-external") {
+      try {
+        const chosen = chooseWaveformViewer(state.path, pluginSettings, { forceMode: "external" });
+        const launched = launchExternalWaveformViewer(chosen.command, state.path);
+        state.message = launched.ok ? `已使用外部檢視器 ${chosen.command} 開啟波形。` : (launched.error || "無法啟動外部檢視器。");
+      } catch (error) {
+        state.message = error.message;
+      }
     } else if (/^(up|down)-\d+$/.test(id ?? "")) {
       const [direction, index] = id.split("-");
       const order = [...state.selected];
@@ -339,6 +353,24 @@ function frame(id, params) {
   const data = drawFrame(state, width, height).toString("base64");
   send({ id, result: { width, height, data } });
   if (changed) render(params.tab, state);
+}
+
+function renderDoctor(tab, activeFile = lastActiveFile) {
+  const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings });
+  notify("winc/render", { page: DOCTOR_PAGE, tab, wide: true, nodes: buildDoctorPageNodes(report) });
+  return report;
+}
+
+function openWaveformByMode(contextPath, forceMode) {
+  const waveformPath = findWaveform(contextPath);
+  const decision = chooseWaveformViewer(waveformPath, pluginSettings, { forceMode });
+  if (decision.mode === "external") {
+    const res = launchExternalWaveformViewer(decision.command, waveformPath);
+    if (!res.ok) throw new Error(res.error || "無法啟動外部波形檢視器。");
+    notify("winc/notify", { message: decision.reason, kind: "info" });
+  } else {
+    notify("winc/openFile", { path: waveformPath });
+  }
 }
 
 function renderPeek(tab, data) {
@@ -568,6 +600,10 @@ function dispatch({ id, method, params = {}, result, error }) {
     return true;
   }
   if (handleStimulus({ id, method, params })) return true;
+  if (method === "winc/activeEditorChanged") {
+    if (typeof params.path === "string" && params.path) lastActiveFile = params.path;
+    return true;
+  }
   if (method === "winc/pageOpened" && params.page === PAGE) {
     const state = { path: params.path, trace: null, message: "", selected: new Set(), start: 0, stop: 1, cursor: null, cursorB: null, marker: "A", choose: false, filter: "" };
     tabs.set(params.tab, state);
@@ -576,12 +612,18 @@ function dispatch({ id, method, params = {}, result, error }) {
   } else if (method === "winc/pageOpened" && params.page === PEEK_PAGE) {
     peekTabs.set(params.tab, lastPeekData);
     renderPeek(params.tab, lastPeekData);
+  } else if (method === "winc/pageOpened" && params.page === DOCTOR_PAGE) {
+    doctorTabs.add(params.tab);
+    renderDoctor(params.tab);
   } else if (method === "winc/pageClosed") {
     tabs.delete(params.tab);
     peekTabs.delete(params.tab);
+    doctorTabs.delete(params.tab);
   } else if (method === "winc/click") {
     const peekData = peekTabs.get(params.tab);
-    if (peekData && /^peek-jump-\d+$/.test(params.id ?? "")) {
+    if (doctorTabs.has(params.tab) && params.id === "doctor-refresh") {
+      renderDoctor(params.tab);
+    } else if (peekData && /^peek-jump-\d+$/.test(params.id ?? "")) {
       const idx = Number(params.id.slice(10));
       const target = peekData.matches?.[idx];
       if (target) notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
@@ -623,11 +665,34 @@ function dispatch({ id, method, params = {}, result, error }) {
     }
   } else if (method === "winc/action" && params.action === "open-waveform") {
     try {
-      const path = findWaveform(params.context?.path);
-      notify("winc/openFile", { path });
+      openWaveformByMode(params.context?.path, undefined);
     } catch (error) {
       notify("winc/notify", { message: error.message, kind: "error" });
     }
+  } else if (method === "winc/action" && params.action === "open-waveform-builtin") {
+    try {
+      openWaveformByMode(params.context?.path, "builtin");
+    } catch (error) {
+      notify("winc/notify", { message: error.message, kind: "error" });
+    }
+  } else if (method === "winc/action" && params.action === "open-waveform-external") {
+    try {
+      openWaveformByMode(params.context?.path, "external");
+    } catch (error) {
+      notify("winc/notify", { message: error.message, kind: "error" });
+    }
+  } else if (method === "winc/action" && params.action === "run-doctor") {
+    const activeFile = params.context?.path || lastActiveFile;
+    const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings });
+    for (const tabId of doctorTabs) {
+      notify("winc/render", { page: DOCTOR_PAGE, tab: tabId, wide: true, nodes: buildDoctorPageNodes(report) });
+    }
+    const okCount = report.tools.filter((t) => t.status === "ok").length;
+    const warnText = report.findings.length ? `；提醒：${report.findings[0]}` : "；目前設定工具皆正常。";
+    notify("winc/notify", {
+      message: `Doctor 只讀診斷完成：可用工具 ${okCount}/${report.tools.length}，WSL：${report.wsl.available ? "可用" : "未啟用"}${warnText}`,
+      kind: report.findings.length ? "warning" : "info",
+    });
   } else if (method === "winc/canvasFrame") {
     frame(id, params);
   } else if (method === "winc/exit") {

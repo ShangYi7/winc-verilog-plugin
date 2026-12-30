@@ -36,6 +36,42 @@
     },
     {
       "kind": "process",
+      "command": "svls"
+    },
+    {
+      "kind": "process",
+      "command": "veridian"
+    },
+    {
+      "kind": "process",
+      "command": "hdl_checker"
+    },
+    {
+      "kind": "process",
+      "command": "vhdl_ls"
+    },
+    {
+      "kind": "process",
+      "command": "tclsp"
+    },
+    {
+      "kind": "process",
+      "command": "surfer"
+    },
+    {
+      "kind": "process",
+      "command": "gtkwave"
+    },
+    {
+      "kind": "process",
+      "command": "wsl"
+    },
+    {
+      "kind": "process",
+      "command": "where"
+    },
+    {
+      "kind": "process",
       "command": "verible-verilog-lint"
     },
     {
@@ -115,6 +151,8 @@
       "ctags-lsp.mjs",
       "linter.mjs",
       "formatter.mjs",
+      "waveform-viewer-router.mjs",
+      "doctor.mjs",
       "waveform-data.mjs",
       "waveform-settings.mjs",
       "waveform-view.mjs",
@@ -434,6 +472,10 @@
       {
         "id": "peek",
         "title": "Verilog 定義預覽"
+      },
+      {
+        "id": "doctor",
+        "title": "Verilog 環境診斷 (Doctor)"
       }
     ],
     "formatters": [
@@ -459,6 +501,101 @@
             "pick": "nearest"
           }
         ]
+      },
+      {
+        "language": "verilog",
+        "command": "svls",
+        "auto": false,
+        "when": {
+          "settings": {
+            "languageServer": "svls"
+          }
+        },
+        "rootMarkers": [
+          {
+            "files": [
+              ".svls.toml"
+            ],
+            "pick": "nearest"
+          }
+        ]
+      },
+      {
+        "language": "verilog",
+        "command": "veridian",
+        "auto": false,
+        "when": {
+          "settings": {
+            "languageServer": "veridian"
+          }
+        },
+        "rootMarkers": [
+          {
+            "files": [
+              "veridian.yml"
+            ],
+            "pick": "nearest"
+          }
+        ]
+      },
+      {
+        "language": "verilog",
+        "command": "hdl_checker",
+        "args": [
+          "--lsp"
+        ],
+        "auto": false,
+        "when": {
+          "settings": {
+            "languageServer": "hdl_checker"
+          }
+        }
+      },
+      {
+        "language": "vhdl",
+        "command": "vhdl_ls",
+        "auto": false,
+        "when": {
+          "settings": {
+            "vhdlLanguageServer": "vhdl_ls"
+          }
+        },
+        "rootMarkers": [
+          {
+            "files": [
+              "vhdl_ls.toml"
+            ],
+            "pick": "nearest"
+          }
+        ]
+      },
+      {
+        "language": "vhdl",
+        "command": "hdl_checker",
+        "args": [
+          "--lsp"
+        ],
+        "auto": false,
+        "when": {
+          "settings": {
+            "vhdlLanguageServer": "hdl_checker"
+          }
+        }
+      },
+      {
+        "languages": [
+          "tcl",
+          "sdc",
+          "xdc",
+          "upf"
+        ],
+        "command": "tclsp",
+        "auto": false,
+        "when": {
+          "settings": {
+            "tclLanguageServer": "tclsp"
+          }
+        }
       }
     ],
     "commands": [
@@ -578,7 +715,7 @@
       },
       {
         "command": "main:shangyi7.verilog.open-waveform",
-        "title": "Verilog：開啟波形",
+        "title": "Verilog：開啟波形（依設定自動選擇）",
         "where": [
           "file",
           "editor"
@@ -590,6 +727,51 @@
             "vcd",
             "fst"
           ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.open-waveform-builtin",
+        "title": "Verilog：使用內建波形檢視器開啟",
+        "where": [
+          "file",
+          "editor"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "sv",
+            "vcd"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.open-waveform-external",
+        "title": "Verilog：使用外部波形檢視器開啟",
+        "where": [
+          "file",
+          "editor"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "sv",
+            "vcd",
+            "fst"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.run-doctor",
+        "title": "Verilog：執行環境診斷（Doctor）",
+        "where": [
+          "file",
+          "folder",
+          "editor"
+        ],
+        "when": {
           "remote": false
         }
       },
