@@ -169,6 +169,42 @@ test("按前綴優先選常見關鍵字，數值、註解與字串不提供補�
   }
 });
 
+test("case 指定值時會補全含初始值的宣告、排序近似符號並省略模板", () => {
+  const provider = completionProvider(() => {});
+  const header = [
+    "module task_core #(parameter A=$clog2(8), B=4)(input wire [B-1:0] input_bus, input clk);",
+    "wire in_a = (ax*ax+ay*ay <= ra*ra), in_b = {ax, ay};",
+    "wire anxt, an_x, any_value, anx;",
+    "reg [3:0] candidate, valid;",
+    "genvar index_gen;",
+    "always @(posedge clk) begin",
+    "  case (valid)",
+  ];
+  const complete = (prev, typed) => {
+    const line = prev + typed;
+    openDoc(provider, { path: "C:/proj/module.v", text: [...header, line, "  endcase", "end", "endmodule"].join("\n") });
+    return provider.complete({ document: 1, position: { line: header.length + 1, column: line.length + 1 }, trigger: "character" });
+  };
+  for (const name of ["in_a", "in_b", "candidate", "valid", "index_gen", "input_bus", "B", "task_core"]) {
+    const candidates = complete("    2'b00: candidate <= candidate + ", name).items;
+    assert.equal(candidates[0]?.label, name);
+    assert.equal(candidates[0].snippet, false);
+    assert.equal(candidates.some((item) => item.kind === KIND.SNIPPET), false);
+  }
+  const fuzzy = complete("    2'b00: candidate <= candidate + ", "anx");
+  const ordered = fuzzy.items.map((item) => item.label);
+  assert.deepEqual(ordered.slice(0, 3), ["anx", "anxt", "an_x"]);
+  assert.ok(ordered.indexOf("any_value") > ordered.indexOf("an_x"));
+  assert.equal(fuzzy.items.find((item) => item.label === "any_value").filterText, "anx");
+  assert.equal(fuzzy.isIncomplete, true);
+  assert.equal(complete("    2'b00: candidate <= candidate + ", "in__a").items[0]?.label, "in_a");
+
+  const continued = "module m;\nassign x = a +\n  ifndef_guard\nendmodule";
+  openDoc(provider, { path: "C:/proj/m.v", text: continued });
+  const items = provider.complete({ document: 1, position: { line: 3, column: 15 } }).items;
+  assert.equal(items.some((item) => item.kind === KIND.SNIPPET), false);
+});
+
 test("每個階梯模板都有預覽和定位點，預設內容通過 Icarus 編譯", () => {
   const dir = mkdtempSync(join(tmpdir(), "verilog-template-"));
   try {

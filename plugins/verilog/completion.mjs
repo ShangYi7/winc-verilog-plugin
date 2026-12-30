@@ -798,6 +798,40 @@ function stripCommentsAndStrings(text) {
   return out;
 }
 
+/** 只在括號、索引與串接式之外切分宣告，保留初始值裡的逗號。 */
+function declarators(text) {
+  const result = [];
+  let start = 0;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") depth--;
+    else if (ch === "," && depth === 0) {
+      result.push(text.slice(start, i));
+      start = i + 1;
+    }
+    if (depth < 0) return [];
+  }
+  if (depth === 0) result.push(text.slice(start));
+  return result;
+}
+
+/** 找出初始值與維度之前的識別字。維度本身可能含運算式。 */
+function declarationName(text) {
+  let head = "";
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === "[" && depth++ === 0) head += " ";
+    else if (ch === "]") depth--;
+    else if (depth === 0) {
+      if (ch === "=") break;
+      head += ch;
+    }
+  }
+  return /\b([A-Za-z_][A-Za-z0-9_$]*)$/.exec(head.trim())?.[1];
+}
+
 /**
  * 解析單一模組標頭的 ANSI 埠口清單，供實例化 `.port` 補全使用。
  * @param {string} portSection 模組括號內的埠口宣告文字
@@ -815,21 +849,19 @@ function parseModulePorts(portSection, dialect) {
 
   const ports = [];
   const seen = new Set();
-  const entries = portSection.split(",");
+  const entries = declarators(portSection);
   let currentDirection = "";
   let currentType = "";
   for (const rawEntry of entries) {
-    const entry = rawEntry.replace(/=[\s\S]*$/, "").trim();
+    const entry = rawEntry.trim();
     if (!entry) continue;
     const dirMatch = dirPattern.exec(entry);
     if (dirMatch) currentDirection = dirMatch[1];
     const typeMatch = typePattern.exec(entry);
     if (typeMatch) currentType = typeMatch[1];
     const dimMatch = /(\[[^\]]+\](?:\s*\[[^\]]+\])*)/.exec(entry);
-    const cleaned = entry.replace(/\[[^\]]*\]/g, " ").trim();
-    const nameMatch = /([A-Za-z_][A-Za-z0-9_$]*)\s*$/.exec(cleaned);
-    if (!nameMatch) continue;
-    const name = nameMatch[1];
+    const name = declarationName(entry);
+    if (!name) continue;
     if (reserved.has(name) || seen.has(name)) continue;
     seen.add(name);
     const parts = [currentDirection, currentType, dimMatch ? dimMatch[1].replace(/\s+/g, "") : ""].filter(Boolean);
@@ -874,9 +906,7 @@ export function extractSymbols(text, dialect = "systemverilog") {
     const [, kindWord, name, paramList, portList] = match;
     addSymbol(name, kindWord === "interface" ? KIND.INTERFACE : KIND.MODULE, kindWord);
     if (paramList) {
-      for (const p of paramList.matchAll(/\b(?:parameter|localparam)\b[^,;)]*?\b([A-Za-z_][A-Za-z0-9_$]*)\s*(?==|,|$)/g)) {
-        addSymbol(p[1], KIND.CONSTANT, "parameter");
-      }
+      for (const part of declarators(paramList)) addSymbol(declarationName(part), KIND.CONSTANT, "parameter");
     }
     if (portList) {
       const ports = parseModulePorts(portList, dialect);
@@ -931,10 +961,7 @@ export function extractSymbols(text, dialect = "systemverilog") {
   // 4. parameter / localparam（含逗號分隔多筆宣告）
   for (const match of code.matchAll(/\b(parameter|localparam)\b([^;]+);/g)) {
     const [, pKind, body] = match;
-    for (const part of body.split(",")) {
-      const m = /\b([A-Za-z_][A-Za-z0-9_$]*)\s*=/.exec(part);
-      if (m) addSymbol(m[1], KIND.CONSTANT, pKind);
-    }
+    for (const part of declarators(body)) addSymbol(declarationName(part), KIND.CONSTANT, pKind);
   }
 
   // 5. function / task 與其形式參數
@@ -957,16 +984,12 @@ export function extractSymbols(text, dialect = "systemverilog") {
 
   // 6. 訊號與變數宣告（依方言只辨識合法型別關鍵字，確保 .v 中 `wire logic;` 會擷取 `logic` 為變數名）
   const declPattern = dialect === "systemverilog"
-    ? /\b(input|output|inout|wire|reg|logic|bit|byte|shortint|int|longint|integer|real|time|genvar|string)\b(?:\s+(?:wire|reg|logic|signed|unsigned|var))*\s*(?:\[[^\]]*\]\s*)*([^;()]+);/g
-    : /\b(input|output|inout|wire|reg|integer|real|time|genvar)\b(?:\s+(?:wire|reg|signed|unsigned))*\s*(?:\[[^\]]*\]\s*)*([^;()]+);/g;
+    ? /\b(input|output|inout|wire|reg|logic|bit|byte|shortint|int|longint|integer|real|time|genvar|string)\b\s+([^;]+);/g
+    : /\b(input|output|inout|wire|reg|integer|real|time|genvar)\b\s+([^;]+);/g;
 
   for (const match of code.matchAll(declPattern)) {
     const [, declKind, rest] = match;
-    for (const part of rest.split(",")) {
-      const stripped = part.replace(/=[\s\S]*$/, "").replace(/\[[^\]]*\]/g, " ").trim();
-      const nameMatch = /([A-Za-z_][A-Za-z0-9_$]*)\s*$/.exec(stripped);
-      if (nameMatch) addSymbol(nameMatch[1], KIND.VARIABLE, declKind);
-    }
+    for (const part of declarators(rest)) addSymbol(declarationName(part), KIND.VARIABLE, declKind);
   }
 
   return { symbols, macros, modules, packages };
@@ -1011,9 +1034,9 @@ function detectInstantiatedModule(textBeforeCursor, dialect) {
  * @returns {number | null} 0=精確前綴、1=不分大小寫前綴、null=不匹配
  */
 function matchPrefixScore(label, prefix) {
-  if (!prefix) return 0;
-  if (label.startsWith(prefix)) return 0;
-  if (label.toLowerCase().startsWith(prefix.toLowerCase())) return 1;
+  if (!prefix || label === prefix) return 0;
+  if (label.toLowerCase() === prefix.toLowerCase()) return 1;
+  if (label.toLowerCase().startsWith(prefix.toLowerCase())) return 2;
   return null;
 }
 
@@ -1028,12 +1051,37 @@ function matchScore(label, prefix) {
   if (strict !== null) return strict;
   const lowLabel = label.toLowerCase();
   const lowPrefix = prefix.toLowerCase();
-  if (lowLabel[0] !== lowPrefix[0]) return null;
+  if (lowPrefix.length < 2) return null;
   let p = 0;
   for (let i = 0; i < lowLabel.length && p < lowPrefix.length; i++) {
     if (lowLabel[i] === lowPrefix[p]) p++;
   }
-  return p === lowPrefix.length ? 2 : null;
+  if (p === lowPrefix.length) return 3;
+  if (lowPrefix.length < 3) return null;
+  for (const width of [lowPrefix.length - 1, lowPrefix.length, lowPrefix.length + 1]) {
+    const head = lowLabel.slice(0, width);
+    if (head.length === width && oneTypingError(lowPrefix, head)) return 4;
+  }
+  return null;
+}
+
+/** 小幅誤打可補正單一增刪、替換或相鄰字母交換。 */
+function oneTypingError(left, right) {
+  let i = 0;
+  while (i < left.length && i < right.length && left[i] === right[i]) i++;
+  if (left.length !== right.length) {
+    const [longer, shorter] = left.length > right.length ? [left, right] : [right, left];
+    return longer.slice(i + 1) === shorter.slice(i);
+  }
+  return left.slice(i + 1) === right.slice(i + 1)
+    || (left[i] === right[i + 1] && left[i + 1] === right[i] && left.slice(i + 2) === right.slice(i + 2));
+}
+
+/** 片段只放在行首的指令位置，多行運算式的續行也視為運算式。 */
+function atTemplateBoundary(document, startOfLine, beforeWord) {
+  if (beforeWord.trim()) return false;
+  const preceding = stripCommentsAndStrings(document.slice(0, startOfLine)).trimEnd();
+  return !preceding || /(?:;|\b(?:begin|end|else|endcase|endmodule|endfunction|endtask|endgenerate|endpackage|endinterface)|`endif)$/.test(preceding);
 }
 
 /** 判斷游標是否緊接數字語元，避免把數字的一部分當成識別字。 */
@@ -1245,18 +1293,21 @@ export function completionProvider(send, options = {}) {
     }
     const range = makeRange(wordMatch ? wordMatch.index : cursorOffsetInLine);
 
-    // 5a. 目前文件的符號會立即更新。完全相符優先，其次讓核心關鍵字排在同樣只符合前綴的符號前。
+    // Winc 會對 filterText 再做子序列篩選；此處回傳已比對的查詢讓近似字也能顯示。
+    // 文字再變動時須讓宿主重查，避免把舊查詢拿來篩新候選。
+    const filterFor = (name) => prefix || name;
+    // 5a. 目前文件的符號會立即更新，並優先於同級的保留字與模板。
     for (const sym of currentIndex.symbols.values()) {
       const score = matchScore(sym.name, prefix);
       if (score === null) continue;
-      pushItem("1", score, {
+      pushItem("0", score, {
         label: sym.name,
         kind: sym.kind,
         detail: sym.detail,
         insertText: sym.name,
         snippet: false,
         range,
-        filterText: sym.name,
+        filterText: filterFor(sym.name),
       });
     }
 
@@ -1271,7 +1322,8 @@ export function completionProvider(send, options = {}) {
       const score = matchPrefixScore(word, prefix);
       if (score === null) continue;
       const isCore = CORE_RTL_KEYWORDS.has(word);
-      const prio = isCore ? "0" : "3";
+      // 保留短觸發字 mod 的常用宣告入口，完整輸入 mode 時則照常保留訊號。
+      const prio = word === "module" && prefix === "mod" ? "0" : isCore ? "1" : "3";
       const tier = isCore ? "0" : COMMON_KEYWORDS.has(word) ? "1" : "2";
       const lenPad = String(word.length).padStart(3, "0");
       pushItem(prio, score, {
@@ -1281,7 +1333,7 @@ export function completionProvider(send, options = {}) {
         insertText: word,
         snippet: false,
         range,
-        filterText: word,
+        filterText: filterFor(word),
         sortText: `${score}${prio}_${tier}_${lenPad}_${word.toLowerCase()}`,
       }, `kw:${word}`);
     }
@@ -1305,7 +1357,7 @@ export function completionProvider(send, options = {}) {
           insertText: sym.name,
           snippet: false,
           range,
-          filterText: sym.name,
+          filterText: filterFor(sym.name),
         });
       }
     }
@@ -1325,7 +1377,7 @@ export function completionProvider(send, options = {}) {
             insertText: sym.name,
             snippet: false,
             range,
-            filterText: sym.name,
+            filterText: filterFor(sym.name),
           });
         }
       } catch {
@@ -1334,9 +1386,10 @@ export function completionProvider(send, options = {}) {
     }
 
     // 5d. 階梯式可編譯程式碼模板（優先度 4，依 01→11 由簡到進階排序，並附帶 Markdown 程式碼預覽）
-    const templates = isAms ? AMS_FRAGMENTS : [...(isSv ? SV_TEMPLATES : VERILOG_TEMPLATES), ...VERILOG_FRAGMENTS];
+    const templateBoundary = atTemplateBoundary(doc.text, absoluteOffset - cursorOffsetInLine, beforeInLine.slice(0, wordMatch?.index ?? cursorOffsetInLine));
+    const templates = !templateBoundary ? [] : isAms ? AMS_FRAGMENTS : [...(isSv ? SV_TEMPLATES : VERILOG_TEMPLATES), ...VERILOG_FRAGMENTS];
     for (const tpl of templates) {
-      const score = matchScore(tpl.trigger, prefix);
+      const score = matchPrefixScore(tpl.trigger, prefix);
       if (score === null) continue;
       pushItem("4", score, {
         label: tpl.trigger,
@@ -1346,19 +1399,19 @@ export function completionProvider(send, options = {}) {
         insertText: tpl.body,
         snippet: true,
         range,
-        filterText: tpl.trigger,
+        filterText: filterFor(tpl.trigger),
         sortText: `${score}4_${tpl.order}_${tpl.trigger.toLowerCase()}`,
       }, `snippet:${tpl.id}`);
     }
 
-    return finalize(candidates);
+    return finalize(candidates, Boolean(prefix));
   }
 
-  function finalize(candidates) {
+  function finalize(candidates, isIncomplete = false) {
     candidates.sort((a, b) => a.item.sortText.localeCompare(b.item.sortText));
     return {
       items: candidates.slice(0, MAX_ITEMS).map((entry) => entry.item),
-      isIncomplete: false,
+      isIncomplete,
     };
   }
 
