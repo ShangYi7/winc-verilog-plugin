@@ -9,9 +9,9 @@
 | 關鍵字、巨集、系統常式、目前與已開啟檔案符號補全 | 已有，數字可能得到整份候選 | 常用保留字優先。數字、註解與字串由同一入口排除。名稱內含數字的符號仍可補全。 |
 | 非作用前處理器區域 | 已有 | 支援檔內巨集、外掛設定、專案巨集與巢狀條件。透明度由 Winc 主題的註解色決定，少了 VS Code 上游的獨立透明度設定。 |
 | Universal Ctags 補全、文件符號、Hover、跳轉、Peek、模組實例化 | 已有 | 編輯器選單保留各項操作，Doctor 找得到 Ctags 路徑。未開啟檔案的 Ctags 補全須由使用者啟用。模組實例可編輯參數和具名埠口。 |
-| Icarus、ModelSim、Verilator、Vivado `xvlog`、Slang、Verible lint | 已有，大多只靠 `PATH` | 可指定工具或路徑，加入本機自動偵測。開檔與儲存時執行須啟用。Windows 直接執行原生程式，只有 `.cmd`／`.bat` 啟動器的安裝仍有差距。 |
+| Icarus、ModelSim、Verilator、Vivado `xvlog`、Slang、Verible lint | 已有，大多只靠 `PATH` | 可指定工具或路徑，加入本機自動偵測。開檔與儲存時執行須啟用。Windows 支援 `.cmd`／`.bat` 與含空白的路徑。批次啟動器遇到 `%`、`&` 等無法安全傳遞的值時會以目前語言提示，原生程式仍可使用這些路徑。 |
 | WSL | 較弱，只列發行版 | Doctor 可列出發行版。選用 Verilator 或 Slang 且開啟 WSL 後會查找該環境的工具，並轉換外掛傳入的來源與 include 路徑。這條執行路徑仍待對應 WSL 工具實測。 |
-| 格式化工具 | 三種外部工具已接上，缺少自動選擇和內建格式化 | 自動選擇 Verible、verilog-format 或 iStyle。SystemVerilog 與 Verilog-AMS 自動模式只選 Verible 或內建。內建模式處理行首縮排，保留註解、字串、混合換行和可能受空白影響的巨集。Doctor 顯示預計與上次使用的格式化工具。 |
+| 格式化工具 | 三種外部工具已接上，缺少自動選擇和內建格式化 | 自動選擇 Verible、verilog-format 或 iStyle。SystemVerilog 與 Verilog-AMS 自動模式只選 Verible 或內建。內建模式整理行首、行尾與常用語元間距，保留註解、字串、跳脫識別字、數值、混合換行及可能受空白影響的巨集。Doctor 顯示預計與上次使用的格式化工具。 |
 | VCD、外部波形檢視 | 已有內建 VCD 與 VaporView WCP，FST 入口曾提前拒絕 | 補上 FST 路徑。支援 Surfer、GTKWave 和 VaporView WCP。VaporView 須由使用者啟用其 WCP 端點，內建 VCD 上限是 16 MiB。 |
 | svls、Veridian、HDL Checker、Verible、vhdl_ls、tclsp | 已有，可各自設定 | Doctor 會找已安裝的執行檔。啟用和選擇由 Winc 語言伺服器設定控制，仍少了上游可多選語言伺服器的外掛設定。 |
 | Doctor | 已有，會執行外部工具查版本 | 檔案樹可直接開啟 Doctor。透過檔案系統找工具與專案資料，僅 WSL 查詢會呼叫 WSL。顯示路徑類型、頂層及 testbench 候選、標頭檔、filelist 和波形路徑。 |
@@ -30,3 +30,4 @@
 - 從 Winc 編輯器右鍵執行格式化，驗證自動使用內建、找到 Verible 後改用實際 Verible，以及明確指定內建大於自動選擇。Doctor 三語內容、上次格式化工具、設計頂層、測試平台、標頭資料夾與 filelist 透過獨立 Winc 頁面確認。批准主行程後，外掛概觀與設定沒有警告。點選皆針對測試視窗送出背景事件。
 - `node --test 'tests/*.test.mjs'` 共 26 項通過。18 個階梯模板由 Icarus 編譯，另用 Icarus 和 VVP 驗證從子目錄的 testbench 找到根目錄 filelist 與 include。真實 Universal Ctags 端對端測試通過。`winc plugin check plugins/verilog` 回報 0 個錯誤、0 個警告。
 - `verilog-format`、iStyle、其餘商用或選配 linter 用測試替身驗證呼叫方式。VaporView 用本機測試伺服器驗證協定。WSL 發行版已實際列出，WSL 內 Verilator／Slang、各廠商的原生程式、外部波形工具與每種語言伺服器仍待各自的實機工作區驗證。外部工具的原始診斷保留工具語言。
+- 間距測試用 Icarus 編譯原始與格式化版本，再用 VVP 比對輸出。Windows 測試實際執行兩種替身啟動器，並確認不安全值在啟動前被拒絕。獨立 Winc 的「格式化文件」及「立即執行 Linter」也已點選驗證。此次沿用既有主行程權限。

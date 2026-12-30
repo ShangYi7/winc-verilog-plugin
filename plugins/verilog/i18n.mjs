@@ -64,6 +64,9 @@ export function detectLocale(explicit) {
 
 const MESSAGES = {
   "en-US": {
+    "tool.batch_unsafe": "This value cannot be passed safely to a Windows batch launcher: {value}. Rename the path or select the native executable.",
+    "tool.batch_no_shell": "The Windows system directory for cmd.exe was not found.",
+    "tool.batch_too_long": "The arguments exceed the Windows batch launcher length limit.",
     "doctor.row.simulators": "Simulators detected",
     "doctor.mode.auto": "Auto",
     "doctor.mode.builtin": "Built-in",
@@ -534,6 +537,9 @@ const MESSAGES = {
     "wave.peek_jump": "Jump to Definition",
   },
   "zh-CN": {
+    "tool.batch_unsafe": "此值无法安全传给 Windows 批处理启动器：{value}。请重命名路径或选择原生可执行文件。",
+    "tool.batch_no_shell": "找不到 cmd.exe 所在的 Windows 系统目录。",
+    "tool.batch_too_long": "参数超过 Windows 批处理启动器的长度限制。",
     "doctor.row.simulators": "检测到的仿真器",
     "doctor.mode.auto": "自动",
     "doctor.mode.builtin": "内置",
@@ -1004,6 +1010,9 @@ const MESSAGES = {
     "wave.peek_jump": "跳转到此定义",
   },
   "zh-TW": {
+    "tool.batch_unsafe": "這個值無法安全傳給 Windows 批次啟動器：{value}。請重新命名路徑或指定原生執行檔。",
+    "tool.batch_no_shell": "找不到 cmd.exe 所在的 Windows 系統資料夾。",
+    "tool.batch_too_long": "參數超過 Windows 批次啟動器的長度上限。",
     "doctor.row.simulators": "找到的模擬器",
     "doctor.mode.auto": "自動",
     "doctor.mode.builtin": "內建",

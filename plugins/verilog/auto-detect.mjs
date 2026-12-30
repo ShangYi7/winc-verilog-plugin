@@ -133,7 +133,7 @@ export function commonWindowsInstallCandidates(toolId, env = process.env) {
     }
     list.push(...expandVersionDirs("C:\\", join("win64", exe)).filter((p) => /questa|modeltech/i.test(p)));
   } else if (toolId === "xvlog" || toolId === "xsim") {
-    const programs = [`${toolId}.exe`, `${toolId}.bat`];
+    const programs = [`${toolId}.exe`, `${toolId}.cmd`, `${toolId}.bat`];
     for (const drive of ["C:", "D:", "E:"]) {
       for (const program of programs) {
         list.push(...expandVersionDirs(`${drive}\\Xilinx\\Vivado`, join("bin", program)));
@@ -364,7 +364,7 @@ export function resolveBestLinter(settings = {}, options = {}) {
 
   for (const entry of LINTER_PRIORITY) {
     const found = detector(entry.toolId, {});
-    if (found.found && !found.inWsl && !/\.(cmd|bat)$/i.test(found.command)) {
+    if (found.found && !found.inWsl) {
       return { id: entry.id, command: found.command, source: found.source, autoSelected: true, found: true };
     }
   }

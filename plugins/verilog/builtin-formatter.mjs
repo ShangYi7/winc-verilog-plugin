@@ -15,6 +15,55 @@ const CLOSE_BLOCK_WORDS = new Set([
   "endgroup", "endchecker", "endconfig", "join", "join_any", "join_none",
 ]);
 
+// 多字元運算子先比對，並把字串、註解、跳脫識別字及有進位的數字視為完整語元。
+const SPACING_TOKEN = /(?<space>[ \t]+)|(?<comment>\/\/.*|\/\*.*?\*\/)|(?<string>"(?:\\.|[^"\\])*")|(?<escaped>\\[^\s]+)|(?<number>(?:[0-9][0-9_]*[ \t]*)?'[sS]?[bBoOdDhH][ \t]*[0-9a-fA-FxXzZ?_]+|'[01xXzZ]|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:[munpf]?s)?(?![\w$]))|(?<word>[A-Za-z_$][\w$]*)|(?<symbol><<<=|>>>=|===|!==|==\?|!=\?|<<<|>>>|<<=|>>=|\|->|\|=>|#-#|#=#|&&&|\+\+|--|\*\*|<<|>>|<=|>=|==|!=|&&|\|\||~&|~\||~\^|\^~|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|::|##|\+:|-:|->>|->|=>|\*>|\.\*|[=+*/%&|^~!<>?:,;().\[\]{}@#-])/y;
+const INFIX = new Set("= <= >= == != === !== ==? !=? < > + - * / % & | ^ ^~ ~^ && || << >> <<< >>> ** += -= *= /= %= &= |= ^= <<= >>= <<<= >>>=".split(" "));
+const GROUP_KEYWORDS = new Set("if else for foreach while repeat wait case casex casez randcase always always_comb always_ff always_latch return assign assert assume cover expect".split(" "));
+
+/** 只接受可完整辨識的單行，並保留每個語元的位置供空白處理。 */
+function spacingTokens(line) {
+  const tokens = [];
+  for (let offset = 0; offset < line.length;) {
+    SPACING_TOKEN.lastIndex = offset;
+    const match = SPACING_TOKEN.exec(line);
+    if (!match || (line.startsWith("/*", offset) && !match.groups.comment)) return null;
+    const kind = Object.keys(match.groups).find((name) => match.groups[name] !== undefined);
+    if (kind !== "space") tokens.push({ kind, text: match[0], start: offset, end: SPACING_TOKEN.lastIndex });
+    offset = SPACING_TOKEN.lastIndex;
+  }
+  return tokens;
+}
+
+/** 只改已知語元之間的空白，重新掃描後若有任何語元差異就保留原行。 */
+function cleanSpacing(line) {
+  const tokens = spacingTokens(line);
+  if (!tokens) return null;
+  if (tokens.length === 0) return "";
+  const binary = tokens.map(({ text }, index) => {
+    const prev = tokens[index - 1];
+    const next = tokens[index + 1];
+    if (!prev || !next || !INFIX.has(text)) return false;
+    const leftValue = ["number", "word", "string", "escaped"].includes(prev.kind) || [")", "]", "}", "++", "--"].includes(prev.text);
+    return leftValue && !GROUP_KEYWORDS.has(prev.text) && next.kind !== "comment";
+  });
+  let output = line.slice(0, tokens[0].end);
+  for (let i = 1; i < tokens.length; i++) {
+    const prev = tokens[i - 1];
+    const token = tokens[i];
+    const gap = line.slice(prev.end, token.start);
+    const protectedGap = [prev.kind, token.kind].some((kind) => kind === "escaped" || kind === "comment");
+    const spaced = binary[i - 1] || binary[i]
+      || (prev.text === "," && ![")", "]", "}", ","].includes(token.text))
+      || (GROUP_KEYWORDS.has(prev.text) && ["(", "@", "#"].includes(token.text));
+    output += (spaced && !protectedGap ? " " : gap) + token.text;
+  }
+  const last = tokens.at(-1);
+  if (last.kind === "escaped") output += line.slice(last.end);
+  const checked = spacingTokens(output);
+  return checked?.length === tokens.length && checked.every((token, i) => token.kind === tokens[i].kind && token.text === tokens[i].text)
+    ? output : line;
+}
+
 /**
  * 將單行拆分出「程式碼語元」並維護跨行區塊註解狀態，絕不修改字串與註解內容。
  * @param {string} line 單行文字
@@ -151,6 +200,7 @@ export function formatVerilogBuiltin(source, options = {}) {
   let level = 0;
   let mode = "code";
   let continuation = false;
+  let opaqueBlock = "";
   for (let i = 0; i < lines.length; i += 2) {
     const line = lines[i];
     const protectedLine = continuation || mode !== "code";
@@ -158,11 +208,23 @@ export function formatVerilogBuiltin(source, options = {}) {
     mode = lexed.mode;
     continuation = /\\[ \t]*$/.test(line);
     const directive = /^[ \t]*`(?:define|undef|undefineall|ifdef|ifndef|elsif|else|endif|include|timescale|default_nettype|resetall|celldefine|endcelldefine|line|pragma|begin_keywords|end_keywords)\b/.test(lexed.codeOnly);
+    if (!protectedLine && /^[ \t]*`pragma[ \t]+protect\b/.test(lexed.codeOnly)) return source;
     if (directive || protectedLine) continue;
-    // 巨集可能把跨行引數轉成字串，保留原始空白。一般程式只調整行首空白，避免改變語元。
+    // 巨集可能把跨行引數轉成字串，保留原始空白。
     if (lexed.codeOnly.includes("`")) return source;
-    const content = line.replace(/^[ \t]*/, "");
-    if (!content) continue;
+    const block = /\b(table|specify)\b/.exec(lexed.codeOnly)?.[0];
+    if (opaqueBlock || block) {
+      opaqueBlock ||= block;
+      if (new RegExp(`\\bend${opaqueBlock}\\b`).test(lexed.codeOnly)) opaqueBlock = "";
+      continue;
+    }
+    const original = line.replace(/^[ \t]*/, "");
+    const content = mode !== "code" || continuation ? original : cleanSpacing(original);
+    if (content === null || /\(\*(?!\))|(?<!\()\*\)/.test(lexed.codeOnly)) continue;
+    if (content === "") {
+      lines[i] = "";
+      continue;
+    }
     const { preDedent, postDelta } = computeIndentDelta(lexed.codeOnly);
     const lineLevel = Math.max(0, level - preDedent);
     lines[i] = indentUnit.repeat(Math.min(lineLevel, 64)) + content;

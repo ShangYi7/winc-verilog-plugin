@@ -2,6 +2,12 @@
 
 ## 2026-12-31（開發中）
 
+- 內建格式化補上行尾、運算子、逗號與關鍵字的空白。逐行比對修改前後的語元，保留跳脫識別字、數值、巨集、註解和字串。用 Icarus 編譯原始及格式化版本，並以 VVP 比對模擬輸出。
+- Windows 可從含空白的路徑執行只有 `.bat` 或 `.cmd` 的 linter。批次啟動器遇到 `%`、`&` 等不安全值會顯示三語錯誤，並在啟動前停止。
+- 修改檔案
+  - `plugins/verilog/builtin-formatter.mjs`、`plugins/verilog/auto-detect.mjs`、`plugins/verilog/linter.mjs`、`plugins/verilog/i18n.mjs`、`plugins/verilog/CHANGELOG.md`、`plugins/verilog/PARITY.md`
+  - `tests/linter-and-formatter.test.mjs`
+
 - 輸入 `mod` 時，外掛把 `module` 排在同樣只符合前綴的 `mode`、`modport` 和 `macromodule` 前。片段統一經過外掛補全入口，Winc 在數字、註解與字串內收不到外掛的關鍵字和片段候選。測試逐個用 Icarus 驗證 18 個 Verilog 與 SystemVerilog 階梯模板。
 - Doctor 可從檔案樹直接打開。排除測試平台的實例引用後，待測模組仍可列為設計頂層。Winc 只傳簡中語系時，外掛的執行期介面會辨識設定中的繁中標籤。新增 `.vho` 與 `.tm` 對應，並記錄上游功能差距與更新所需的啟動權限。
 - 修改檔案

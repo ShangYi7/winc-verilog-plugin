@@ -9,6 +9,23 @@ import { detectProjectFacts, resolveBestLinter } from "./auto-detect.mjs";
 import { t } from "./i18n.mjs";
 
 const UNSAFE_ARG_RE = /[;&|`$\r\n\0<>]/;
+const BATCH_PATH = /^[\p{L}\p{M}\p{N} ._:\\/,+@=()\-]+$/u;
+const BATCH_ARG = /^[\p{L}\p{M}\p{N} ._:\\/,+@=\-]*$/u;
+
+/** 執行 Windows 批次啟動器。批次檔可能再次展開參數，所以可傳遞的字元須比原生命令更保守。 */
+function launchWindowsBatch(command, args, cwd, spawnOptions) {
+  const script = resolve(command);
+  const unsafe = !BATCH_PATH.test(script) ? script : args.find((arg) => !BATCH_ARG.test(arg) || arg.endsWith("\\"));
+  if (unsafe !== undefined) throw new Error(t("tool.batch_unsafe", { value: unsafe }));
+
+  const systemRoot = process.env.SystemRoot;
+  if (!systemRoot || !isAbsolute(systemRoot)) throw new Error(t("tool.batch_no_shell"));
+  const cmd = join(systemRoot, "System32", "cmd.exe");
+  const invocation = `"${[script, ...args].map((arg) => `"${arg}"`).join(" ")}"`;
+  if (invocation.length > 8000) throw new Error(t("tool.batch_too_long"));
+  // /s 移除最外層引號，保留每個值的引號。關閉 AutoRun 與延遲展開。
+  return spawnSync(cmd, ["/d", "/v:off", "/s", "/c", invocation], { ...spawnOptions, cwd, windowsVerbatimArguments: true });
+}
 
 /**
  * 安全解析使用者提供的額外命令列參數（不經由 shell，拒絕危險字元）。
@@ -354,13 +371,15 @@ export function runLinter(filePath, settings = {}, options = {}) {
   let tempCleaned = !needsTemp;
 
   try {
-    const execFn = options.runner || ((cmd, args, cwd) => spawnSync(cmd, args, {
-      cwd,
+    const spawnOptions = {
       timeout: 20000,
       maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
       shell: false,
-    }));
+    };
+    const execFn = options.runner || ((cmd, args, cwd) => process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd)
+      ? launchWindowsBatch(cmd, args, cwd, spawnOptions)
+      : spawnSync(cmd, args, { ...spawnOptions, cwd }));
     let source = filePath;
     let includeDirs = ctx.includeDirs;
     const wslArgs = selected.wslDistro ? ["--distribution", selected.wslDistro] : [];
