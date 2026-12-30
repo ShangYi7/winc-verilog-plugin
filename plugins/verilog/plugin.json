@@ -13,6 +13,11 @@
       "kind": "file",
       "scope": "workspace"
     },
+    "edit",
+    {
+      "kind": "process",
+      "command": "ctags"
+    },
     {
       "kind": "process",
       "command": "verible-verilog-format"
@@ -41,6 +46,13 @@
     },
     {
       "kind": "process",
+      "command": "node",
+      "args": [
+        "${plugin:dir}/ctags-lsp.mjs"
+      ]
+    },
+    {
+      "kind": "process",
       "command": "vvp"
     }
   ],
@@ -65,6 +77,8 @@
     "files": [
       "completion.mjs",
       "preprocessor.mjs",
+      "ctags.mjs",
+      "ctags-lsp.mjs",
       "waveform-data.mjs",
       "waveform-settings.mjs",
       "waveform-view.mjs",
@@ -228,7 +242,6 @@
           "svls",
           "veridian",
           "hdl_checker",
-          "ctags-lsp",
           "none"
         ],
         "optionLabels": [
@@ -236,7 +249,6 @@
           "svls",
           "Veridian（veridian）",
           "HDL Checker（hdl_checker --lsp）",
-          "內建 Universal Ctags LSP（ctags）",
           "停用（none）"
         ]
       },
@@ -382,6 +394,10 @@
         "opens": [
           "*.winc-stimulus.json"
         ]
+      },
+      {
+        "id": "peek",
+        "title": "Verilog 定義預覽"
       }
     ],
     "formatters": [
@@ -394,6 +410,11 @@
       {
         "language": "verilog",
         "command": "verible-verilog-ls",
+        "when": {
+          "settings": {
+            "languageServer": "verible-verilog-ls"
+          }
+        },
         "rootMarkers": [
           {
             "files": [
@@ -532,6 +553,111 @@
             "sv",
             "vcd",
             "fst"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.ctags-symbols",
+        "title": "Verilog：前往文件符號（Ctags）",
+        "where": [
+          "editor",
+          "selection"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "vh",
+            "vl",
+            "sv",
+            "svh",
+            "svp",
+            "vams",
+            "va"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.ctags-hover",
+        "title": "Verilog：查看游標處符號資訊（Hover / Ctags）",
+        "where": [
+          "editor",
+          "selection"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "vh",
+            "vl",
+            "sv",
+            "svh",
+            "svp",
+            "vams",
+            "va"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.ctags-goto-definition",
+        "title": "Verilog：跳轉到符號定義（Ctags）",
+        "where": [
+          "editor",
+          "selection"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "vh",
+            "vl",
+            "sv",
+            "svh",
+            "svp",
+            "vams",
+            "va"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.ctags-peek-definition",
+        "title": "Verilog：預覽符號定義（Peek / Ctags）",
+        "where": [
+          "editor",
+          "selection"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "vh",
+            "vl",
+            "sv",
+            "svh",
+            "svp",
+            "vams",
+            "va"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.ctags-instantiate-module",
+        "title": "Verilog：選擇模組並插入實例（Ctags）",
+        "where": [
+          "editor",
+          "selection"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "vh",
+            "vl",
+            "sv",
+            "svh",
+            "svp",
+            "vams",
+            "va"
           ],
           "remote": false
         }

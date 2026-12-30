@@ -901,8 +901,11 @@ function matchScore(label, prefix) {
  * @param {function(object): void} send Winc JSON-RPC 傳送函式
  * @returns {{ handle: function(object): boolean, complete: function(object): { items: object[], isIncomplete: boolean }, getDocument: function(number): object | undefined }}
  */
-export function completionProvider(send) {
-  /** @type {Map<number, { document: number, revision: number, path: string, uri: string, name: string, language: string, dialect: "verilog" | "systemverilog", text: string, index: ReturnType<typeof extractSymbols> | null }>} */
+export function completionProvider(send, options = {}) {
+  const getExternalSymbols = typeof options.getExternalSymbols === "function"
+    ? options.getExternalSymbols
+    : null;
+  /** @type {Map<number, { document: number, revision: number, path: string, uri: string, name: string, language: string, dialect: "verilog" | "systemverilog" | "verilog-ams", text: string, index: ReturnType<typeof extractSymbols> | null }>} */
   const docs = new Map();
 
   function getIndex(doc) {
@@ -1116,6 +1119,29 @@ export function completionProvider(send) {
           range,
           filterText: sym.name,
         });
+      }
+    }
+
+    // 5b-2. 外部符號提供者（例如 Universal Ctags 索引的未開啟專案檔案）
+    if (getExternalSymbols && prefix) {
+      try {
+        const external = getExternalSymbols(doc, dialect) || [];
+        for (const sym of external) {
+          if (!sym?.name) continue;
+          const score = matchScore(sym.name, prefix);
+          if (score === null) continue;
+          pushItem("1", score, {
+            label: sym.name,
+            kind: sym.kind ?? KIND.VARIABLE,
+            detail: sym.detail ?? "Ctags 符號",
+            insertText: sym.name,
+            snippet: false,
+            range,
+            filterText: sym.name,
+          });
+        }
+      } catch {
+        // Ctags 不可用時不影響內建補全
       }
     }
 

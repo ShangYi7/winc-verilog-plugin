@@ -2,10 +2,13 @@
 
 ## 2026-12-30（開發中）
 
+- 新增 Universal Ctags 整合與獨立 Ctags LSP 工具：建立 `ctags.mjs` 與 `ctags-lsp.mjs`，提供跨檔 Ctags 符號補全整合（接入 `completion.mjs`）、文件符號快速跳轉（`winc/showPick`）、游標符號資訊（Hover）、跳轉定義（Go to Definition）、定義預覽（Peek 選單與專屬 `peek` 頁面）及「選擇模組並插入實例」（支援 ANSI 與非 ANSI 埠口解析並透過 `winc/applyEdit` 含 snippet 插入具名參數與具名埠口連線）。
 - 新增可設定巨集與 `` `ifdef / `ifndef / `elsif / `else / `endif `` 非作用區域淡化功能：建立 `preprocessor.mjs` 支援從插件設定 `defines`、`winc-verilog.json` 與檔內 `` `define / `undef `` 追蹤巢狀條件編譯，並透過 Winc 原生 `winc/setColors` 與 `winc/setDecorations` 即時淡化非作用區塊；於 `plugin.json` 新增完整設定項目清單並於 `open-waveform.mjs` 接入 `winc/initialize` 與 `winc/settingsChanged`。
 - 補齊 10 種 HDL 與約束／清單檔案語法高亮與副檔名對應：延用 Winc 內建 `verilog`（補 `.vl`、`.svp`）、`vhdl`、`tcl`（補 `.do`），並新增原創 Winc `.syntax` 語法定義供 Verilog-AMS（`.vams`、`.va`）、UCF（`.ucf`）、SDC（`.sdc`）、XDC（`.xdc`）、UPF（`.upf`）與 Verilog filelist（`.f`、`.fl`、`.flist`、`verible.filelist`、`iverilog.f`）使用。
 - 補齊完整標準保留字補全與程式碼片段：於 `completion.mjs` 完整納入 IEEE 1364-2005 Verilog-2005 保留字、IEEE 1800-2017 SystemVerilog 專屬保留字與 Verilog-AMS 保留字，並依副檔名嚴格分流；調整高頻核心關鍵字權重與模板標籤，確保輸入 `ass` 時優先出現純關鍵字 `assign` 且接受後精準替換為 `assign`，不重複前綴也不誤展開模板；新增 `snippets/verilog-ams.json` 並擴充 `snippets/verilog.json`。
 - 修改檔案
+  - plugins/verilog/ctags.mjs
+  - plugins/verilog/ctags-lsp.mjs
   - plugins/verilog/preprocessor.mjs
   - plugins/verilog/open-waveform.mjs
   - plugins/verilog/grammars/verilog-ams.syntax
@@ -21,6 +24,7 @@
   - plugins/verilog/CHANGELOG.md
   - tests/completion-and-syntax.test.mjs
   - tests/preprocessor.test.mjs
+  - tests/ctags.test.mjs
 
 ## 2026-12-30（0.14.0）
 

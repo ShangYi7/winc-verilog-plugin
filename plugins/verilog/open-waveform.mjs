@@ -1,4 +1,16 @@
-import { completionProvider } from "./completion.mjs";
+import { readFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
+import { completionProvider, KIND } from "./completion.mjs";
+import {
+  findSymbolDefinitions,
+  formatHoverMarkdown,
+  generateInstantiationSnippet,
+  indexFileWithCtags,
+  indexWorkspaceWithCtags,
+  parseModuleInterface,
+  readDefinitionContext,
+  wordAtPosition,
+} from "./ctags.mjs";
 import { buildInactiveHighlightPayloads, loadProjectMacros, parseConfiguredMacros } from "./preprocessor.mjs";
 import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
@@ -7,7 +19,12 @@ import { stimulusPage, timeAt, validFrame } from "./stimulus-page.mjs";
 import { adjustRange, drawFrame, MAX_VISIBLE, nearestEdge, ticksLabel, valueAt, visibleSignals, zoom } from "./waveform-view.mjs";
 
 const PAGE = "waveform";
+const PEEK_PAGE = "peek";
 const tabs = new Map();
+const peekTabs = new Map();
+const pendingRequests = new Map();
+let nextRequestId = 100000;
+let lastPeekData = null;
 
 function send(message) {
   const payload = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -15,11 +32,73 @@ function send(message) {
 }
 
 const notify = (method, params) => send({ method, params });
-const completion = completionProvider(send);
-const handleCompletion = completion.handle;
-const handleStimulus = stimulusPage(send);
+
+/**
+ * 主動送出 JSON-RPC 請求至 Winc 宿主並等待回應（用於 winc/getEditor、winc/showPick、winc/applyEdit）。
+ * @param {string} method RPC 方法名稱
+ * @param {object} [params] 請求參數
+ * @param {number} [timeoutMs=15000] 逾時毫秒
+ * @returns {Promise<any>}
+ */
+function requestHost(method, params = {}, timeoutMs = 15000) {
+  const id = nextRequestId++;
+  return new Promise((resolvePromise, rejectPromise) => {
+    const timer = setTimeout(() => {
+      pendingRequests.delete(id);
+      rejectPromise(new Error(`Winc 請求 ${method} 逾時。`));
+    }, timeoutMs);
+    pendingRequests.set(id, {
+      resolve: (val) => { clearTimeout(timer); resolvePromise(val); },
+      reject: (err) => { clearTimeout(timer); rejectPromise(err); },
+    });
+    send({ id, method, params });
+  });
+}
+
 let pluginSettings = {};
 let workspaceRoot = "";
+
+function getCtagsPath() {
+  return (typeof pluginSettings.ctagsPath === "string" && pluginSettings.ctagsPath.trim()) || "ctags";
+}
+
+function mapCtagsKindToCompletionKind(kind) {
+  const k = String(kind || "").toLowerCase();
+  if (k === "module" || k === "program") return KIND.MODULE;
+  if (k === "interface") return KIND.INTERFACE;
+  if (k === "function") return KIND.FUNCTION;
+  if (k === "task") return KIND.METHOD;
+  if (k === "constant" || k === "parameter" || k === "define") return KIND.CONSTANT;
+  if (k === "port" || k === "member") return KIND.FIELD;
+  if (k === "enum") return KIND.ENUM;
+  if (k === "struct") return KIND.STRUCT;
+  if (k === "typedef") return KIND.TYPE_PARAMETER;
+  return KIND.VARIABLE;
+}
+
+let wsCtagsCache = { root: "", time: 0, symbols: [] };
+function getExternalCtagsSymbols(doc, dialect) {
+  const root = workspaceRoot || (doc?.path ? dirname(doc.path) : "");
+  if (!root) return [];
+  const now = Date.now();
+  if (wsCtagsCache.root !== root || now - wsCtagsCache.time > 10000) {
+    const res = indexWorkspaceWithCtags(root, { ctagsPath: getCtagsPath() });
+    wsCtagsCache = { root, time: now, symbols: res.ok ? res.symbols : [] };
+  }
+  return wsCtagsCache.symbols
+    .filter((s) => !doc?.path || s.path !== doc.path)
+    .filter((s) => dialect === "systemverilog" || !["interface", "typedef", "enum", "struct", "class", "package"].includes(String(s.kind).toLowerCase()))
+    .slice(0, 120)
+    .map((s) => ({
+      name: s.name,
+      kind: mapCtagsKindToCompletionKind(s.kind),
+      detail: `${s.kind} (${basename(s.path)}:${s.line} · Ctags)`,
+    }));
+}
+
+const completion = completionProvider(send, { getExternalSymbols: getExternalCtagsSymbols });
+const handleCompletion = completion.handle;
+const handleStimulus = stimulusPage(send);
 
 /**
  * 針對指定文件計算並推送前處理器非作用區域淡化（winc/setColors 與 winc/setDecorations）。
@@ -229,7 +308,184 @@ function frame(id, params) {
   if (changed) render(params.tab, state);
 }
 
-function dispatch({ id, method, params = {} }) {
+function renderPeek(tab, data) {
+  const nodes = [];
+  if (!data || !data.matches?.length) {
+    nodes.push({ type: "heading", text: "符號定義預覽（Peek）" }, text("目前沒有可預覽的符號定義。"));
+  } else {
+    nodes.push({ type: "heading", text: `定義預覽：${data.symbol}` });
+    data.matches.slice(0, 8).forEach((m, idx) => {
+      const ctx = readDefinitionContext(m.path, m.line, 4);
+      nodes.push(row([
+        text(`${basename(m.path)}:${m.line}  [${m.kind}]${m.scope ? ` (${m.scope})` : ""}`),
+        button(`peek-jump-${idx}`, "跳轉至此定義"),
+      ]));
+      if (ctx.snippet) {
+        nodes.push({ type: "code", language: "verilog", text: ctx.snippet });
+      }
+      nodes.push({ type: "separator" });
+    });
+  }
+  notify("winc/render", { page: PEEK_PAGE, tab, wide: true, nodes });
+}
+
+async function handleCtagsAction(action, context) {
+  const ctagsPath = getCtagsPath();
+  const contextPath = context?.path || "";
+  const root = workspaceRoot || (contextPath ? dirname(contextPath) : "");
+
+  if (action === "ctags-symbols") {
+    const editor = await requestHost("winc/getEditor").catch(() => null);
+    const filePath = editor?.path || contextPath;
+    if (!filePath) {
+      notify("winc/notify", { message: "請先開啟本機 Verilog / SystemVerilog 檔案。", kind: "warning" });
+      return;
+    }
+    const res = indexFileWithCtags(filePath, { ctagsPath, force: true });
+    if (!res.ok) {
+      notify("winc/notify", { message: res.error || "Universal Ctags 執行失敗。", kind: "error" });
+      return;
+    }
+    if (!res.symbols.length) {
+      notify("winc/notify", { message: "此檔案未找到 Ctags 符號。", kind: "info" });
+      return;
+    }
+    const items = res.symbols.slice(0, 500).map((s) => ({
+      label: s.name,
+      detail: `${s.kind}${s.scope ? ` · ${s.scope}` : ""} · 第 ${s.line} 行`,
+    }));
+    const picked = await requestHost("winc/showPick", {
+      title: `文件符號（${basename(filePath)}）`,
+      placeholder: "輸入符號名稱篩選…",
+      items,
+    });
+    if (typeof picked?.index === "number" && res.symbols[picked.index]) {
+      const target = res.symbols[picked.index];
+      notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+    }
+    return;
+  }
+
+  if (action === "ctags-hover" || action === "ctags-goto-definition" || action === "ctags-peek-definition") {
+    const editor = await requestHost("winc/getEditor").catch(() => null);
+    const filePath = editor?.path || contextPath;
+    const doc = typeof editor?.document === "number" ? completion.getDocument(editor.document) : null;
+    const sel = editor?.selections?.[0]?.active || editor?.selections?.[0]?.start || { line: 1, column: 1 };
+    const textContent = doc?.text ?? (filePath ? readFileSync(filePath, "utf8") : "");
+    const symbol = wordAtPosition(textContent, sel.line, sel.column);
+    if (!symbol) {
+      notify("winc/notify", { message: "請先將游標移到要查詢的符號上。", kind: "warning" });
+      return;
+    }
+    const res = findSymbolDefinitions(symbol, { currentFile: filePath, workspaceRoot: root, ctagsPath });
+    if (!res.ok) {
+      notify("winc/notify", { message: res.error || "Universal Ctags 查詢失敗。", kind: "error" });
+      return;
+    }
+    if (!res.matches.length) {
+      notify("winc/notify", { message: `找不到符號「${symbol}」的定義。`, kind: "info" });
+      return;
+    }
+
+    if (action === "ctags-hover") {
+      const first = res.matches[0];
+      const ctx = readDefinitionContext(first.path, first.line, 0);
+      const summary = `${first.name} [${first.kind}] @ ${basename(first.path)}:${first.line}${ctx.declaration ? ` — ${ctx.declaration}` : ""}`;
+      notify("winc/notify", { message: summary, kind: "info" });
+      return;
+    }
+
+    if (action === "ctags-goto-definition") {
+      let target = res.matches[0];
+      if (res.matches.length > 1) {
+        const picked = await requestHost("winc/showPick", {
+          title: `跳轉到「${symbol}」定義`,
+          items: res.matches.map((m) => ({
+            label: `${m.name} (${m.kind})`,
+            detail: `${basename(m.path)}:${m.line}${m.scope ? ` · ${m.scope}` : ""}`,
+          })),
+        });
+        if (typeof picked?.index !== "number") return;
+        target = res.matches[picked.index];
+      }
+      notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+      return;
+    }
+
+    // ctags-peek-definition
+    lastPeekData = { symbol, matches: res.matches };
+    if (peekTabs.size > 0) {
+      for (const tabId of peekTabs.keys()) {
+        peekTabs.set(tabId, lastPeekData);
+        renderPeek(tabId, lastPeekData);
+      }
+    }
+    const items = res.matches.map((m) => {
+      const ctx = readDefinitionContext(m.path, m.line, 0);
+      return {
+        label: `${basename(m.path)}:${m.line} [${m.kind}]`,
+        detail: ctx.declaration || formatHoverMarkdown(m).slice(0, 120),
+      };
+    });
+    const picked = await requestHost("winc/showPick", {
+      title: `預覽定義（Peek）：${symbol}（選取即可跳轉）`,
+      items,
+    });
+    if (typeof picked?.index === "number" && res.matches[picked.index]) {
+      const target = res.matches[picked.index];
+      notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+    }
+    return;
+  }
+
+  if (action === "ctags-instantiate-module") {
+    const editor = await requestHost("winc/getEditor").catch(() => null);
+    if (!editor || typeof editor.document !== "number") {
+      notify("winc/notify", { message: "請先在文字編輯器開啟目標 Verilog / SystemVerilog 檔案。", kind: "warning" });
+      return;
+    }
+    const scanRoot = root || (editor.path ? dirname(editor.path) : "");
+    const ws = indexWorkspaceWithCtags(scanRoot, { ctagsPath });
+    if (!ws.ok) {
+      notify("winc/notify", { message: ws.error || "Universal Ctags 掃描模組失敗。", kind: "error" });
+      return;
+    }
+    const modules = ws.symbols.filter((s) => String(s.kind).toLowerCase() === "module");
+    if (!modules.length) {
+      notify("winc/notify", { message: "工作區中找不到任何模組宣告。", kind: "info" });
+      return;
+    }
+    const picked = await requestHost("winc/showPick", {
+      title: "選擇要實例化的模組（Ctags）",
+      placeholder: "輸入模組名稱篩選…",
+      items: modules.map((m) => ({
+        label: m.name,
+        detail: `${basename(m.path)}:${m.line}`,
+      })),
+    });
+    if (typeof picked?.index !== "number" || !modules[picked.index]) return;
+    const chosen = modules[picked.index];
+    const source = readFileSync(chosen.path, "utf8");
+    const iface = parseModuleInterface(source, chosen.name) || { name: chosen.name, params: [], ports: [] };
+    const snippetText = generateInstantiationSnippet(iface);
+    const pos = editor.selections?.[0]?.active || editor.selections?.[0]?.start || { line: 1, column: 1 };
+    await requestHost("winc/applyEdit", {
+      document: editor.document,
+      revision: editor.revision,
+      edits: [{ start: pos, end: pos, text: snippetText, snippet: true }],
+    });
+    notify("winc/notify", { message: `已插入模組 ${chosen.name} 的具名實例。`, kind: "info" });
+  }
+}
+
+function dispatch({ id, method, params = {}, result, error }) {
+  if (!method && id !== undefined && pendingRequests.has(id)) {
+    const waiter = pendingRequests.get(id);
+    pendingRequests.delete(id);
+    if (error) waiter.reject(new Error(error.message || "Winc 請求失敗"));
+    else waiter.resolve(result);
+    return true;
+  }
   if (method === "winc/initialize") {
     if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
     if (typeof params.workspace?.path === "string") workspaceRoot = params.workspace.path;
@@ -258,11 +514,26 @@ function dispatch({ id, method, params = {} }) {
     tabs.set(params.tab, state);
     loadTrace(state);
     render(params.tab, state);
+  } else if (method === "winc/pageOpened" && params.page === PEEK_PAGE) {
+    peekTabs.set(params.tab, lastPeekData);
+    renderPeek(params.tab, lastPeekData);
   } else if (method === "winc/pageClosed") {
     tabs.delete(params.tab);
+    peekTabs.delete(params.tab);
   } else if (method === "winc/click") {
-    const state = tabs.get(params.tab);
-    if (state) clicked(params.tab, state, params.id);
+    const peekData = peekTabs.get(params.tab);
+    if (peekData && /^peek-jump-\d+$/.test(params.id ?? "")) {
+      const idx = Number(params.id.slice(10));
+      const target = peekData.matches?.[idx];
+      if (target) notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+    } else {
+      const state = tabs.get(params.tab);
+      if (state) clicked(params.tab, state, params.id);
+    }
+  } else if (method === "winc/action" && typeof params.action === "string" && params.action.startsWith("ctags-")) {
+    handleCtagsAction(params.action, params.context).catch((err) => {
+      notify("winc/notify", { message: err.message, kind: "error" });
+    });
   } else if (method === "winc/input" && params.id === "filter" && typeof params.value === "string") {
     const state = tabs.get(params.tab);
     if (state?.trace) {
