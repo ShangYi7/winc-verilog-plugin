@@ -1,4 +1,5 @@
 import { loadProject, PRECOMPILED_DUT } from "./project-settings.mjs";
+import { decodeToolOutput, normalizeDiagnostics } from "./diagnostics.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,15 +16,17 @@ import { basename, dirname, extname, isAbsolute, join } from "node:path";
 function runTool(program, args, cwd, write) {
   const result = spawnSync(program, args, {
     cwd,
-    encoding: "utf8",
     input: "",
     timeout: 30_000,
     maxBuffer: 1024 * 1024,
     killSignal: "SIGKILL",
     windowsHide: true,
   });
-  if (result.stdout) write(result.stdout, false);
-  if (result.stderr) write(result.stderr, true);
+  const runtime = program === "vvp";
+  const stdout = decodeToolOutput(result.stdout);
+  const stderr = decodeToolOutput(result.stderr);
+  if (stdout) write(normalizeDiagnostics(stdout, cwd, { runtime }), false);
+  if (stderr) write(normalizeDiagnostics(stderr, cwd, { runtime }), true);
   if (result.error) {
     const message = {
       ENOENT: "找不到執行檔，請確認工具已加入 PATH。",
@@ -52,17 +55,23 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
   const fileList = join(workingDirectory, "iverilog.f");
   const activeSource = realpathSync(sourcePath);
   const generated = mode === "stimulus" || sourcePath.endsWith(".winc-tb.sv");
-  const dutSource = generated ? sourcePath.slice(0, -".winc-tb.sv".length) : "";
+  const dutSource = generated && sourcePath.endsWith(".winc-tb.sv") ? sourcePath.slice(0, -".winc-tb.sv".length) : "";
+  const resolvedDut = dutSource && existsSync(dutSource) ? realpathSync(dutSource) : "";
   const sources = project ? [...project.sources] : [];
-  const precompiled = project && dutSource && existsSync(dutSource) && sources.includes(realpathSync(dutSource));
+  // NOTE: 直接以命令列傳入待測模組並略過 `include，避免 Windows 非 UTF-8 環境下中文檔名 include 失敗。
+  const precompiled = Boolean(resolvedDut);
   const options = project?.options ?? [];
   const top = generated && mode !== "check" ? ["-s", "winc_stimulus_tb"]
     : mode === "check" && project?.top ? ["-s", project.top] : [];
   if (mode === "check") {
     // 有專案設定時檢查同一組來源，即使使用者正在編輯未列入的檔案。
-    return runTool("iverilog", ["-g2012", "-tnull", ...top, ...options, ...(project ? sources : [activeSource])], compileDirectory, write);
+    const checkArgs = project
+      ? sources
+      : [...(precompiled ? ["-D", PRECOMPILED_DUT, resolvedDut] : []), activeSource];
+    return runTool("iverilog", ["-g2012", "-tnull", ...top, ...options, ...checkArgs], compileDirectory, write);
   }
   const dependencies = !project && existsSync(fileList) ? ["-f", fileList] : [];
+  if (resolvedDut && !sources.includes(resolvedDut)) sources.push(resolvedDut);
   if (!sources.includes(activeSource)) sources.push(activeSource);
   const argumentsForProject = [...options, ...(precompiled ? ["-D", PRECOMPILED_DUT] : []), ...dependencies, ...sources];
   // 每次執行使用獨立目錄，避免同時模擬時互相覆蓋產物。

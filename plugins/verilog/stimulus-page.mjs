@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { collectDiagnostics } from "./diagnostics.mjs";
 import { parseVcd, readVcd } from "./waveform-data.mjs";
 import { saveView } from "./waveform-settings.mjs";
 import { copyRange, listModules, pasteRange, validateMonitoring, applyStimulus, createStimulus, exportTestbench, importInputTracks, IDENTIFIER, integer, loadStimulus, MAX_TIME, parseParameterOverrides, saveStimulus, TRACKS } from "./stimulus-model.mjs";
@@ -48,6 +49,7 @@ export function stimulusPage(send) {
       state.view = { trace: { end: model.duration }, start: 0, stop: model.duration };
       state.clipboard = null;
       state.results = [];
+      state.diagnostics = [];
       state.picker = null;
       state.selected = 0;
       state.mode = 0;
@@ -148,6 +150,9 @@ export function stimulusPage(send) {
       else if (mode === "value") nodes.push(field("value", "填入數值"));
     }
     if (state.notice) nodes.push(text(state.notice));
+    for (const item of state.diagnostics) {
+      nodes.push(text(basename(item.path) + " · 第 " + item.line + " 行　" + item.message.slice(0, 320)));
+    }
     for (const result of (state.results ?? []).filter(item => !item.pass)) nodes.push(text("未通過 · " + result.message));
     notify("winc/render", { page: PAGE, tab, wide: true, nodes });
   }
@@ -201,9 +206,29 @@ export function stimulusPage(send) {
     state.panel = "ports";
   }
 
+  function publishDiagnostics() {
+    const files = new Map();
+    for (const state of tabs.values()) {
+      for (const item of state.diagnostics ?? []) {
+        if (!files.has(item.path)) files.set(item.path, []);
+        const start = { line: item.line, column: item.column };
+        files.get(item.path).push({
+          start, end: { ...start, column: start.column + 1 },
+          severity: /^warning:/i.test(item.message) ? "warning" : "error",
+          message: item.message.slice(0, 1000),
+        });
+      }
+    }
+    // NOTE: 由 Winc 的問題面板跳轉，以避開 0.4.0 的插件開啟文字分頁當機。
+    notify("winc/setDiagnostics", { replace: true, files: [...files].map(([path, items]) => ({ path, items })) });
+  }
+
   async function simulate(tab, state) {
     if (running.has(state.path)) return;
     running.add(state.path);
+    state.diagnostics = [];
+    state.results = [];
+    publishDiagnostics();
     state.notice = "正在編譯並執行模擬。";
     render(tab, state);
     try {
@@ -211,7 +236,8 @@ export function stimulusPage(send) {
       const name = "winc-wave-" + randomUUID() + ".vcd";
       const source = exportTestbench(state.path, model, name);
       const runner = fileURLToPath(new URL("./run-testbench.mjs", import.meta.url));
-      await execute(process.execPath, [runner, source, "--stimulus"], { windowsHide: true, timeout: 65000, maxBuffer: 2 * 1024 * 1024 });
+      const { stdout, stderr } = await execute(process.execPath, [runner, source, "--stimulus"], { windowsHide: true, timeout: 65000, maxBuffer: 2 * 1024 * 1024 });
+      state.diagnostics = collectDiagnostics([stderr, stdout].filter(Boolean).join("\n"), dirname(source));
       const path = join(dirname(source), name);
       const trace = parseVcd(readVcd(path));
       const scale = /^(1|10|100)(s|ms|us|ns|ps|fs)$/.exec(trace.timescale);
@@ -244,9 +270,12 @@ export function stimulusPage(send) {
       state.results = results;
       notify("winc/openFile", { path });
     } catch (error) {
-      state.notice = String(error.stderr?.trim() || error.message).slice(0, 1800);
+      const output = [error.stderr, error.stdout].filter(Boolean).join("\n");
+      state.diagnostics = collectDiagnostics(output, dirname(state.path));
+      state.notice = state.diagnostics.length ? "模擬失敗。可從 Winc「問題」面板跳到原始碼。" : String(output.trim() || error.message).slice(0, 1800);
     } finally {
       running.delete(state.path);
+      publishDiagnostics();
       if (tabs.get(tab) === state) render(tab, state);
     }
   }
@@ -460,7 +489,10 @@ export function stimulusPage(send) {
     }
     const state = tabs.get(tab);
     if (!state) return false;
-    if (method === "winc/pageClosed") tabs.delete(tab);
+    if (method === "winc/pageClosed") {
+      tabs.delete(tab);
+      publishDiagnostics();
+    }
     else if (method === "winc/click") click(tab, state, params.id);
     else if (method === "winc/input" && state.fields && Object.hasOwn(state.fields, params.id) && typeof params.value === "string") {
       state.fields[params.id] = params.value.slice(0, 128);

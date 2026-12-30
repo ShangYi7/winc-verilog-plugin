@@ -4,7 +4,7 @@
   "type": "code",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
   "description": "Verilog 格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
@@ -53,7 +53,8 @@
       "stimulus-model.mjs",
       "stimulus-page.mjs",
       "run-testbench.mjs",
-      "project-settings.mjs"
+      "project-settings.mjs",
+      "diagnostics.mjs"
     ]
   },
   "contributes": {
@@ -114,7 +115,7 @@
           ]
         },
         "problemPattern": {
-          "regexp": "^(.+?):([0-9]+):\\s*(.*\\S)\\s*$",
+          "regexp": "(?i)^(.+?):([0-9]+):\\s*((?:syntax error|(?:error|warning|sorry|fatal|assert):).*)$",
           "file": 1,
           "line": 2,
           "message": 3
@@ -170,7 +171,7 @@
           }
         ],
         "problemPattern": {
-          "regexp": "(?i)^(.+?):([0-9]+):\\s*((?:syntax error|(?:error|warning|sorry|fatal):).*)$",
+          "regexp": "(?i)^(.+?):([0-9]+):\\s*((?:syntax error|(?:error|warning|sorry|fatal|assert):).*)$",
           "file": 1,
           "line": 2,
           "message": 3

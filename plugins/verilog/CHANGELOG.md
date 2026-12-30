@@ -1,5 +1,19 @@
 # 更新紀錄
 
+## 2026-12-30（0.13.0）
+
+- 刺激分頁顯示 Icarus 錯誤與警告的位置，也將診斷送至 Winc 問題面板，供點選跳轉。沒有可定位的檔案時保留工具訊息；`vvp` 結束碼為 0 時一併擷取 stdout 中的 `$warning`、`$error` 與 `$readmemh` 失敗。
+- 依編譯與執行各自的工作目錄解析診斷路徑，並以系統編碼（含 Windows CP950）分段解碼工具輸出，解決中文目錄與檔名的診斷亂碼問題，讓 Winc 問題面板可正確定位相依檔與標頭。
+- 修正 `check-module` 與 `run-testbench` 的問題比對規則與診斷正規化，排除正常的 `$finish`／`$stop` 與警告延續行誤報。
+- 執行刺激分頁產生的 testbench 時改以命令列直接傳入待測模組並略過 `` `include ``，修復 Windows CP950 下中文檔名無法編譯的問題。
+- 修改檔案
+  - plugins/verilog/diagnostics.mjs
+  - plugins/verilog/run-testbench.mjs
+  - plugins/verilog/stimulus-page.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
 ## 2026-12-30（0.12.1）
 
 - 修復從檔案樹按「Verilog：開啟專案設定」時，Winc 0.4.0 可能因分頁索引越界而關閉。右鍵動作改為建立或尋找設定檔並顯示其路徑，使用者可從檔案樹直接開啟。
