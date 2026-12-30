@@ -1,6 +1,6 @@
 # verilog
 
-在 Winc 格式化 Verilog 和 SystemVerilog，編輯時查看語法錯誤，也能用 Icarus Verilog 檢查目前的檔案。
+在 Winc 編輯 Verilog 和 SystemVerilog 時提供打字自動補全與程式碼片段、格式化、即時診斷，也能用 Icarus Verilog 檢查、模擬與檢視波形。
 
 ## 安裝
 
@@ -10,6 +10,10 @@
 
 ## 使用
 
+- **打字自動補全與程式碼片段**。在 `.v`、`.vh`、`.sv`、`.svh` 編輯時一打字就會自動彈出補全清單，也能隨時按 `Ctrl+Space` 手動叫出。
+  - **Verilog／SystemVerilog 依副檔名分流**：即使 Winc 將兩者都歸類為 Verilog 語言，插件仍依檔案副檔名區分。`.v` 與 `.vh` 只顯示 Verilog 共用關鍵字、系統任務與 Verilog 模板（如 `always_pos`、`always_star`），不會混入 `logic`、`always_ff`、`always_comb`、`interface` 等 SystemVerilog 專屬關鍵字，也不會誤濾你在 `.v` 中自訂的同名訊號（例如 `wire logic;`）。`.sv` 與 `.svh` 則提供完整的 SystemVerilog 關鍵字、系統函式、模板與 `pkg::` 套件成員補全。
+  - **候選排序與觸發**：輸入前綴（例如 `alw`）時，普通關鍵字（如 `always`，接受後只插入 `always`）優先排在模板之前；檔案內宣告的訊號、參數、模組、巨集與跨檔模組也會即時列入候選。輸入 `.` 可在模組實例化中提示具名埠口連線，輸入 `` ` `` 可補全編譯器指令與 `` `define `` 巨集，輸入 `$` 可補全系統任務與函式，輸入 `:`（`::`）可在 SystemVerilog 補全套件成員。在註解或字串內打字不會誤彈出提示。
+  - **必要相依性與權限**：`verible-verilog-ls` 本身不提供 LSP 補全，本功能透過 Winc 0.4.x 原生 `main.completion` 與 `contributes.snippets` 實作，不影響既有的 Verible 診斷與格式化（若同時使用其他支援補全的語言伺服器，Winc 會自動合併兩邊候選）。動態補全需要 `node` 在 `PATH` 裡；從舊版升級時，請到「設定 → 插件」核准新版啟用權限後即會生效。
 - **格式化**。在「設定 → 格式化 → 格式化工具」的 Verilog 那一列選 Verible。Windows 和 Linux 可按 `Ctrl+Alt+L` 整理整份檔案。若想在儲存時整理，再開啟「儲存時 → 格式化」。
 - **即時診斷**。在「設定 → 語言伺服器」確認選用 `verible-verilog-ls`，並依提示啟用。試著移除一個分號，再到「問題」面板查看訊息。
 - **編譯檢查**。安裝 [Icarus Verilog](https://steveicarus.github.io/iverilog/) 並把 `iverilog` 加到 `PATH`。在 `.v` 或 `.sv` 檔的指令面板執行「Verilog：檢查目前檔案」。Winc 會先儲存檔案再檢查。這適合能獨立編譯的模組。多檔專案與自訂編譯參數請走專案自己的編譯指令。

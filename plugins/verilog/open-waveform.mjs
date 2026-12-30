@@ -1,3 +1,4 @@
+import { completionProvider } from "./completion.mjs";
 import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
 import { applyView, captureView, RADICES, readView, saveView } from "./waveform-settings.mjs";
@@ -13,6 +14,7 @@ function send(message) {
 }
 
 const notify = (method, params) => send({ method, params });
+const handleCompletion = completionProvider(send).handle;
 const handleStimulus = stimulusPage(send);
 const button = (id, text) => ({ type: "button", id, text });
 const row = (children) => ({ type: "box", direction: "row", children });
@@ -202,6 +204,7 @@ function frame(id, params) {
 }
 
 function dispatch({ id, method, params = {} }) {
+  if (handleCompletion({ id, method, params })) return true;
   if (handleStimulus({ id, method, params })) return true;
   if (method === "winc/pageOpened" && params.page === PAGE) {
     const state = { path: params.path, trace: null, message: "", selected: new Set(), start: 0, stop: 1, cursor: null, cursorB: null, marker: "A", choose: false, filter: "" };
@@ -262,7 +265,8 @@ async function receive() {
       if (headerEnd === -1 && buffer.length < 8192) break;
       const header = buffer.subarray(0, headerEnd).toString("ascii");
       const length = Number(/^Content-Length:\s*(\d+)\s*$/im.exec(header)?.[1]);
-      if (headerEnd < 0 || !Number.isSafeInteger(length) || length < 1 || length > 1024 * 1024) {
+      // NOTE: Winc 文件同步上限為 16 MiB，保留餘裕供 JSON 封裝開銷。
+      if (headerEnd < 0 || !Number.isSafeInteger(length) || length < 1 || length > 20 * 1024 * 1024) {
         throw new Error("Winc 傳來的訊息格式無效。");
       }
       const start = headerEnd + 4;

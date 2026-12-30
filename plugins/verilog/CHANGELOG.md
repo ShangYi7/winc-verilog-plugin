@@ -1,5 +1,19 @@
 # 更新紀錄
 
+## 2026-12-30（0.14.0）
+
+- 新增 Verilog／SystemVerilog 打字自動補全與程式碼片段，補足 `verible-verilog-ls` 不提供 LSP `textDocument/completion` 的缺口，並保留既有診斷、格式化、模擬與波形功能。
+- 新增 `completion.mjs` 實作 Winc `main.documents` 文件追蹤與 `winc/completion` 補全引擎：依檔案副檔名嚴格區分 Verilog（`.v`、`.vh`）與 SystemVerilog（`.sv`、`.svh`），避免在 `.v` 顯示 `logic`、`always_ff`、`always_comb`、`interface` 等 SV 專屬項目，同時保留 `.v` 中使用者自訂的同名識別符；調整 `sortText` 讓輸入 `alw` 時第一筆為純關鍵字 `always`，其後才列模板與延伸關鍵字；支援目前與跨檔符號、實例化 `.port` 具名連線、`` ` `` 編譯器指令與巨集、`$` 系統任務、`.sv` 套件 `::` 成員、中文註解同行字元欄位換算，以及註解／字串內抑制誤觸發。
+- 新增 `snippets/verilog.json` 提供 Verilog 與 SystemVerilog 共通的靜態程式碼片段（透過 `contributes.snippets` 載入，不含 SV 專屬語法），方言專屬模板改由 `completion.mjs` 動態提供。
+- 更新 `open-waveform.mjs` 接入 `completionProvider` 並將 JSON-RPC 訊息上限調高至 20 MiB 以容納 Winc 16 MiB 文件同步；更新 `plugin.json` 宣告 `main.documents`、`main.completion`（觸發字元 `.`、`` ` ``、`$`、`:`）與 `contributes.snippets`。
+- 修改檔案
+  - plugins/verilog/completion.mjs
+  - plugins/verilog/snippets/verilog.json
+  - plugins/verilog/open-waveform.mjs
+  - plugins/verilog/plugin.json
+  - plugins/verilog/README.md
+  - plugins/verilog/CHANGELOG.md
+
 ## 2026-12-30（0.13.0）
 
 - 刺激分頁顯示 Icarus 錯誤與警告的位置，也將診斷送至 Winc 問題面板，供點選跳轉。沒有可定位的檔案時保留工具訊息；`vvp` 結束碼為 0 時一併擷取 stdout 中的 `$warning`、`$error` 與 `$readmemh` 失敗。

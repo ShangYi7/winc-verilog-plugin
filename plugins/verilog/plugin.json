@@ -4,10 +4,10 @@
   "type": "code",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
-  "description": "Verilog 格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
+  "description": "Verilog 自動補全、程式碼片段、格式化、即時診斷、模擬刺激編輯、testbench 與波形檢視。",
   "permissions": [
     {
       "kind": "file",
@@ -46,7 +46,22 @@
   ],
   "main": {
     "command": "node ${plugin:dir}/open-waveform.mjs",
+    "documents": [
+      "verilog"
+    ],
+    "completion": {
+      "languages": [
+        "verilog"
+      ],
+      "triggerCharacters": [
+        ".",
+        "`",
+        "$",
+        ":"
+      ]
+    },
     "files": [
+      "completion.mjs",
       "waveform-data.mjs",
       "waveform-settings.mjs",
       "waveform-view.mjs",
@@ -58,6 +73,12 @@
     ]
   },
   "contributes": {
+    "snippets": [
+      {
+        "language": "verilog",
+        "path": "snippets/verilog.json"
+      }
+    ],
     "pages": [
       {
         "id": "waveform",

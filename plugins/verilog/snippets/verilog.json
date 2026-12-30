@@ -1,0 +1,120 @@
+{
+  "Initial Block": {
+    "prefix": "initial",
+    "body": [
+      "initial begin",
+      "  $0",
+      "end"
+    ],
+    "description": "模擬初始化區塊"
+  },
+  "Begin End": {
+    "prefix": "begin",
+    "body": [
+      "begin",
+      "  $0",
+      "end"
+    ],
+    "description": "begin ... end 區塊"
+  },
+  "If Block": {
+    "prefix": "if",
+    "body": [
+      "if (${1:cond}) begin",
+      "  $0",
+      "end"
+    ],
+    "description": "if 條件區塊"
+  },
+  "If-Else Block": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:cond}) begin",
+      "  $2",
+      "end else begin",
+      "  $0",
+      "end"
+    ],
+    "description": "if ... else 條件區塊"
+  },
+  "Case Statement": {
+    "prefix": "case",
+    "body": [
+      "case (${1:sel})",
+      "  ${2:2'b00}: begin",
+      "    $3",
+      "  end",
+      "  default: begin",
+      "    $0",
+      "  end",
+      "endcase"
+    ],
+    "description": "case 多路分支"
+  },
+  "Casez Statement": {
+    "prefix": "casez",
+    "body": [
+      "casez (${1:sel})",
+      "  ${2:4'b1???}: begin",
+      "    $3",
+      "  end",
+      "  default: begin",
+      "    $0",
+      "  end",
+      "endcase"
+    ],
+    "description": "casez 含不關心位元的多路分支"
+  },
+  "Generate For": {
+    "prefix": "generate",
+    "body": [
+      "genvar ${1:i};",
+      "generate",
+      "  for (${1:i} = 0; ${1:i} < ${2:N}; ${1:i} = ${1:i} + 1) begin : ${3:gen_blk}",
+      "    $0",
+      "  end",
+      "endgenerate"
+    ],
+    "description": "generate for 硬體產生區塊"
+  },
+  "Assign": {
+    "prefix": "assign",
+    "body": "assign ${1:lhs} = ${2:rhs};$0",
+    "description": "連續賦值敘述"
+  },
+  "Localparam": {
+    "prefix": "localparam",
+    "body": "localparam ${1:NAME} = ${2:0};$0",
+    "description": "區域常數宣告"
+  },
+  "Parameter": {
+    "prefix": "parameter",
+    "body": "parameter ${1:NAME} = ${2:8}$0",
+    "description": "模組參數宣告"
+  },
+  "VCD Dump": {
+    "prefix": "dump",
+    "body": [
+      "\\$dumpfile(\"${1:tb}.vcd\");",
+      "\\$dumpvars(0, ${2:tb});$0"
+    ],
+    "description": "加入 VCD 波形輸出系統任務"
+  },
+  "Header Include Guard": {
+    "prefix": "ifndef",
+    "body": [
+      "`ifndef ${1:HEADER_VH}",
+      "`define ${1:HEADER_VH}",
+      "",
+      "$0",
+      "",
+      "`endif"
+    ],
+    "description": "標頭檔防重複引入巨集"
+  },
+  "Timescale Directive": {
+    "prefix": "timescale",
+    "body": "`timescale ${1:1ns} / ${2:1ps}$0",
+    "description": "設定模擬時間單位與精度"
+  }
+}
