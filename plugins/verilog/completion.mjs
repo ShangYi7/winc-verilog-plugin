@@ -1237,5 +1237,5 @@ export function completionProvider(send) {
     return false;
   }
 
-  return { handle, complete, getDocument: (id) => docs.get(id) };
+  return { handle, complete, getDocument: (id) => docs.get(id), getAllDocuments: () => [...docs.values()] };
 }

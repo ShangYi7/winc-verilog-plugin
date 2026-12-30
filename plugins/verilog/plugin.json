@@ -64,6 +64,7 @@
     },
     "files": [
       "completion.mjs",
+      "preprocessor.mjs",
       "waveform-data.mjs",
       "waveform-settings.mjs",
       "waveform-view.mjs",
@@ -75,6 +76,218 @@
     ]
   },
   "contributes": {
+    "settings": [
+      {
+        "key": "defines",
+        "title": "前處理器巨集定義",
+        "description": "以逗號或空白分隔的巨集名稱（例如 SIMULATION=1, DEBUG），用於 `ifdef/`ifndef 非作用區域淡化與 Linter。",
+        "type": "string",
+        "default": "",
+        "placeholder": "SIMULATION=1, SYNTHESIS"
+      },
+      {
+        "key": "preprocessorHighlight",
+        "title": "淡化非作用前處理器區域",
+        "description": "依設定巨集、winc-verilog.json 與檔內 `define/`undef 自動淡化未啟用的 `ifdef/`ifndef/`elsif/`else 區塊。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "ctagsPath",
+        "title": "Universal Ctags 路徑",
+        "description": "Universal Ctags 執行檔名稱或完整路徑（預設從 PATH 尋找 ctags）。",
+        "type": "string",
+        "default": "ctags",
+        "placeholder": "ctags"
+      },
+      {
+        "key": "linter",
+        "title": "Linter 工具",
+        "description": "選擇用於開檔、儲存與手動檢查的 Verilog / SystemVerilog Linter。",
+        "type": "choice",
+        "default": "iverilog",
+        "options": [
+          "none",
+          "iverilog",
+          "verilator",
+          "modelsim",
+          "xvlog",
+          "slang",
+          "verible"
+        ],
+        "optionLabels": [
+          "停用（none）",
+          "Icarus Verilog（iverilog）",
+          "Verilator（verilator）",
+          "ModelSim / Questa（vlog）",
+          "Vivado（xvlog）",
+          "Slang（slang）",
+          "Verible（verible-verilog-lint）"
+        ]
+      },
+      {
+        "key": "lintOnOpen",
+        "title": "開啟檔案時自動執行 Linter",
+        "description": "開啟 Verilog / SystemVerilog 檔案時自動以選定的 Linter 檢查並回報診斷。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "lintOnSave",
+        "title": "儲存檔案時自動執行 Linter",
+        "description": "儲存 Verilog / SystemVerilog 檔案時自動以選定的 Linter 檢查並回報診斷。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "includeDirs",
+        "title": "額外 Include 搜尋路徑",
+        "description": "以逗號或分號分隔的相對或絕對目錄，將併入 winc-verilog.json 的 includeDirs 傳給 Linter。",
+        "type": "string",
+        "default": "",
+        "placeholder": "include, rtl/inc"
+      },
+      {
+        "key": "linterArguments",
+        "title": "Linter 額外安全參數",
+        "description": "傳遞給選定 Linter 的額外命令列旗標（以空白分隔，採非 shell 安全參數解析）。",
+        "type": "string",
+        "default": "",
+        "placeholder": "-Wall"
+      },
+      {
+        "key": "formatter",
+        "title": "格式化工具",
+        "description": "選擇用於 Verilog / SystemVerilog 的程式碼格式化工具。",
+        "type": "choice",
+        "default": "verible-verilog-format",
+        "options": [
+          "verible-verilog-format",
+          "verilog-format",
+          "istyle"
+        ],
+        "optionLabels": [
+          "Verible（verible-verilog-format）",
+          "verilog-format",
+          "iStyle（iStyle）"
+        ]
+      },
+      {
+        "key": "formatterPath",
+        "title": "格式化工具路徑",
+        "description": "留空時依選定的格式化工具自動從 PATH 尋找。",
+        "type": "string",
+        "default": "",
+        "placeholder": "verible-verilog-format"
+      },
+      {
+        "key": "formatterArguments",
+        "title": "格式化工具額外參數",
+        "description": "傳遞給選定格式化工具的額外安全參數（例如 --indentation_spaces=2 或 --style=ansi）。",
+        "type": "string",
+        "default": "",
+        "placeholder": "--indentation_spaces=2"
+      },
+      {
+        "key": "waveformViewer",
+        "title": "VCD 波形檢視器",
+        "description": "開啟 VCD 波形時使用自動選擇、內建互動檢視器或外部檢視器。",
+        "type": "choice",
+        "default": "auto",
+        "options": [
+          "auto",
+          "builtin",
+          "surfer",
+          "gtkwave",
+          "custom"
+        ],
+        "optionLabels": [
+          "自動選擇（本機小檔內建、大檔/FST 用外部）",
+          "Winc 內建互動波形檢視器",
+          "Surfer（surfer）",
+          "GTKWave（gtkwave）",
+          "自訂外部檢視器"
+        ]
+      },
+      {
+        "key": "externalWaveformViewerPath",
+        "title": "自訂外部波形檢視器路徑",
+        "description": "當波形檢視器設為自訂或工具不在 PATH 時指定執行檔路徑。",
+        "type": "string",
+        "default": "",
+        "placeholder": "gtkwave"
+      },
+      {
+        "key": "languageServer",
+        "title": "Verilog / SystemVerilog 語言伺服器",
+        "description": "選擇要啟用的外部或內建語言伺服器（修改後於 Winc 設定生效）。",
+        "type": "choice",
+        "default": "verible-verilog-ls",
+        "options": [
+          "verible-verilog-ls",
+          "svls",
+          "veridian",
+          "hdl_checker",
+          "ctags-lsp",
+          "none"
+        ],
+        "optionLabels": [
+          "Verible（verible-verilog-ls）",
+          "svls",
+          "Veridian（veridian）",
+          "HDL Checker（hdl_checker --lsp）",
+          "內建 Universal Ctags LSP（ctags）",
+          "停用（none）"
+        ]
+      },
+      {
+        "key": "vhdlLanguageServer",
+        "title": "VHDL 語言伺服器",
+        "description": "選擇 VHDL 使用的語言伺服器。",
+        "type": "choice",
+        "default": "vhdl_ls",
+        "options": [
+          "vhdl_ls",
+          "hdl_checker",
+          "none"
+        ],
+        "optionLabels": [
+          "rust_hdl（vhdl_ls）",
+          "HDL Checker（hdl_checker --lsp）",
+          "停用（none）"
+        ]
+      },
+      {
+        "key": "tclLanguageServer",
+        "title": "Tcl / 約束檔語言伺服器",
+        "description": "選擇 Tcl、SDC、XDC、UPF 使用的語言伺服器。",
+        "type": "choice",
+        "default": "tclsp",
+        "options": [
+          "tclsp",
+          "none"
+        ],
+        "optionLabels": [
+          "tclsp",
+          "停用（none）"
+        ]
+      },
+      {
+        "key": "useWsl",
+        "title": "透過 WSL 執行工具",
+        "description": "在 Windows 環境下允許 Doctor 與工具檢測檢查 WSL 內安裝的 EDA 工具。",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "wslDistro",
+        "title": "WSL 發行版名稱",
+        "description": "留空時使用系統預設 WSL 發行版。",
+        "type": "string",
+        "default": "",
+        "placeholder": "Ubuntu"
+      }
+    ],
     "languages": [
       {
         "language": "verilog",

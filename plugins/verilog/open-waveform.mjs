@@ -1,4 +1,5 @@
 import { completionProvider } from "./completion.mjs";
+import { buildInactiveHighlightPayloads, loadProjectMacros, parseConfiguredMacros } from "./preprocessor.mjs";
 import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
 import { applyView, captureView, RADICES, readView, saveView } from "./waveform-settings.mjs";
@@ -14,8 +15,33 @@ function send(message) {
 }
 
 const notify = (method, params) => send({ method, params });
-const handleCompletion = completionProvider(send).handle;
+const completion = completionProvider(send);
+const handleCompletion = completion.handle;
 const handleStimulus = stimulusPage(send);
+let pluginSettings = {};
+let workspaceRoot = "";
+
+/**
+ * 針對指定文件計算並推送前處理器非作用區域淡化（winc/setColors 與 winc/setDecorations）。
+ * @param {{ document: number, revision: number, path?: string, text: string }} doc 文件狀態
+ */
+function refreshPreprocessor(doc) {
+  if (!doc || typeof doc.document !== "number" || typeof doc.text !== "string") return;
+  const enabled = pluginSettings.preprocessorHighlight !== false;
+  const macros = new Set([
+    ...parseConfiguredMacros(pluginSettings.defines),
+    ...loadProjectMacros(doc.path),
+  ]);
+  const { colors, decorations } = buildInactiveHighlightPayloads(doc, macros, { enabled });
+  notify("winc/setColors", colors);
+  notify("winc/setDecorations", decorations);
+}
+
+function refreshAllPreprocessors() {
+  for (const doc of completion.getAllDocuments()) {
+    refreshPreprocessor(doc);
+  }
+}
 const button = (id, text) => ({ type: "button", id, text });
 const row = (children) => ({ type: "box", direction: "row", children });
 const text = (value) => ({ type: "text", text: value });
@@ -204,7 +230,28 @@ function frame(id, params) {
 }
 
 function dispatch({ id, method, params = {} }) {
-  if (handleCompletion({ id, method, params })) return true;
+  if (method === "winc/initialize") {
+    if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
+    if (typeof params.workspace?.path === "string") workspaceRoot = params.workspace.path;
+    return true;
+  }
+  if (method === "winc/settingsChanged") {
+    if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
+    else if (params && typeof params === "object") pluginSettings = { ...pluginSettings, ...params };
+    refreshAllPreprocessors();
+    return true;
+  }
+  if (method === "winc/workspaceChanged") {
+    workspaceRoot = typeof params.path === "string" ? params.path : "";
+    refreshAllPreprocessors();
+    return true;
+  }
+  if (handleCompletion({ id, method, params })) {
+    if (method === "winc/documentOpened" || method === "winc/documentChanged") {
+      refreshPreprocessor(completion.getDocument(params.document));
+    }
+    return true;
+  }
   if (handleStimulus({ id, method, params })) return true;
   if (method === "winc/pageOpened" && params.page === PAGE) {
     const state = { path: params.path, trace: null, message: "", selected: new Set(), start: 0, stop: 1, cursor: null, cursorB: null, marker: "A", choose: false, filter: "" };
