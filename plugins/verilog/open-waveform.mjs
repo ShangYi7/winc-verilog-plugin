@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, extname } from "node:path";
 import { completionProvider, KIND } from "./completion.mjs";
+import { formatVerilogSource } from "./formatter.mjs";
+import { runLinter } from "./linter.mjs";
 import {
   findSymbolDefinitions,
   formatHoverMarkdown,
@@ -119,6 +121,37 @@ function refreshPreprocessor(doc) {
 function refreshAllPreprocessors() {
   for (const doc of completion.getAllDocuments()) {
     refreshPreprocessor(doc);
+  }
+}
+
+const LINT_EXTENSIONS = new Set([".v", ".vh", ".vl", ".sv", ".svh", ".svp"]);
+
+/**
+ * 針對指定檔案執行目前設定的 Linter，並透過 winc/setDiagnostics 推送結果。
+ * @param {string} filePath 檔案絕對路徑
+ * @param {{ revision?: number, manual?: boolean }} [options] 選項
+ */
+function runLinterForFile(filePath, options = {}) {
+  if (!filePath || !LINT_EXTENSIONS.has(extname(filePath).toLowerCase())) return;
+  const result = runLinter(filePath, pluginSettings, {
+    workspaceRoot,
+    revision: options.revision,
+  });
+  if (!result.ok) {
+    if (options.manual) {
+      notify("winc/notify", { message: result.error || "Linter 執行失敗。", kind: "error" });
+    }
+    return;
+  }
+  notify("winc/setDiagnostics", { files: result.files, replace: false });
+  if (options.manual) {
+    const count = result.files.reduce((acc, f) => acc + (f.items?.length || 0), 0);
+    notify("winc/notify", {
+      message: result.linter === "none"
+        ? "Linter 目前設為停用（none），已清除診斷。"
+        : `Linter（${result.linter}）檢查完成：共 ${count} 筆診斷。`,
+      kind: count > 0 ? "warning" : "info",
+    });
   }
 }
 const button = (id, text) => ({ type: "button", id, text });
@@ -504,7 +537,33 @@ function dispatch({ id, method, params = {}, result, error }) {
   }
   if (handleCompletion({ id, method, params })) {
     if (method === "winc/documentOpened" || method === "winc/documentChanged") {
-      refreshPreprocessor(completion.getDocument(params.document));
+      const doc = completion.getDocument(params.document);
+      refreshPreprocessor(doc);
+      if (method === "winc/documentOpened" && pluginSettings.lintOnOpen !== false && doc?.path) {
+        runLinterForFile(doc.path, { revision: doc.revision, manual: false });
+      }
+    }
+    return true;
+  }
+  if (method === "winc/documentSaved") {
+    if (pluginSettings.lintOnSave !== false && typeof params.path === "string" && params.path) {
+      runLinterForFile(params.path, { revision: params.revision, manual: false });
+    }
+    return true;
+  }
+  if (method === "winc/format") {
+    if (id !== undefined) {
+      const doc = completion.getDocument(params.document);
+      if (!doc || typeof doc.text !== "string") {
+        send({ id, result: { edits: [] } });
+      } else {
+        const res = formatVerilogSource(doc.text, pluginSettings, { filePath: doc.path });
+        if (res.ok) {
+          send({ id, result: { edits: res.edits } });
+        } else {
+          send({ id, error: { code: -32000, message: res.error || "格式化失敗。" } });
+        }
+      }
     }
     return true;
   }
@@ -529,6 +588,14 @@ function dispatch({ id, method, params = {}, result, error }) {
     } else {
       const state = tabs.get(params.tab);
       if (state) clicked(params.tab, state, params.id);
+    }
+  } else if (method === "winc/action" && params.action === "run-linter") {
+    const targetPath = params.context?.path || "";
+    if (!targetPath) {
+      notify("winc/notify", { message: "請先開啟本機 Verilog / SystemVerilog 檔案。", kind: "warning" });
+    } else {
+      const openDoc = completion.getAllDocuments().find((d) => d.path === targetPath);
+      runLinterForFile(targetPath, { revision: openDoc?.revision, manual: true });
     }
   } else if (method === "winc/action" && typeof params.action === "string" && params.action.startsWith("ctags-")) {
     handleCtagsAction(params.action, params.context).catch((err) => {

@@ -24,11 +24,39 @@
     },
     {
       "kind": "process",
+      "command": "verilog-format"
+    },
+    {
+      "kind": "process",
+      "command": "iStyle"
+    },
+    {
+      "kind": "process",
       "command": "verible-verilog-ls"
     },
     {
       "kind": "process",
+      "command": "verible-verilog-lint"
+    },
+    {
+      "kind": "process",
       "command": "iverilog"
+    },
+    {
+      "kind": "process",
+      "command": "verilator"
+    },
+    {
+      "kind": "process",
+      "command": "vlog"
+    },
+    {
+      "kind": "process",
+      "command": "xvlog"
+    },
+    {
+      "kind": "process",
+      "command": "slang"
     },
     {
       "kind": "process",
@@ -74,11 +102,19 @@
         ":"
       ]
     },
+    "formatting": {
+      "languages": [
+        "verilog",
+        "verilog-ams"
+      ]
+    },
     "files": [
       "completion.mjs",
       "preprocessor.mjs",
       "ctags.mjs",
       "ctags-lsp.mjs",
+      "linter.mjs",
+      "formatter.mjs",
       "waveform-data.mjs",
       "waveform-settings.mjs",
       "waveform-view.mjs",
@@ -553,6 +589,25 @@
             "sv",
             "vcd",
             "fst"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.run-linter",
+        "title": "Verilog：立即執行 Linter 檢查",
+        "where": [
+          "file",
+          "editor"
+        ],
+        "when": {
+          "extensions": [
+            "v",
+            "vh",
+            "vl",
+            "sv",
+            "svh",
+            "svp"
           ],
           "remote": false
         }
