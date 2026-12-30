@@ -2,6 +2,14 @@
 
 ## 2026-12-31（開發中）
 
+- Windows x64 隨附官方 Verible 格式化工具 `v0.0-4318-g18044dc8`，不需另行安裝。自動模式依序找已安裝的 Verible、隨附 Verible 和內建格式化。套用工作區內最近的 `.verible-format.flags`，設定裡的風格參數可覆寫。
+- Winc 可格式化選取的行及 Git 變更行。Git 讀取 `HEAD` 比對未儲存內容，區間外的格式化差異不會套用。Doctor 顯示工具來源、路徑和逾時設定。更新開發外掛時需批准隨附執行檔和 Git 唯讀指令的權限。
+- 修改檔案
+  - `plugins/verilog/auto-detect.mjs`、`plugins/verilog/builtin-formatter.mjs`、`plugins/verilog/doctor.mjs`、`plugins/verilog/formatter.mjs`、`plugins/verilog/formatter-scope.mjs`、`plugins/verilog/formatter-style.mjs`、`plugins/verilog/i18n.mjs`、`plugins/verilog/open-waveform.mjs`、`plugins/verilog/plugin.json`
+  - `plugins/verilog/locales/en-US.json`、`plugins/verilog/locales/zh-CN.json`、`plugins/verilog/locales/zh-TW.json`
+  - `plugins/verilog/vendor/verible/LICENSE`、`plugins/verilog/vendor/verible/LICENSE-abseil`、`plugins/verilog/vendor/verible/LICENSE-re2`、`plugins/verilog/vendor/verible/NOTICE.md`、`plugins/verilog/vendor/verible/verible-verilog-format.exe`
+  - `plugins/verilog/README.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/CHANGELOG.md`、`tests/linter-and-formatter.test.mjs`
+
 - 修正 `wire in_a = (...)` 經過含括號或逗號的初值後，在 `case` 運算式中漏掉補全的情況。宣告拆分會分辨巢狀逗號，候選依完整相符、前綴、子序列與單一誤打排序。片段只出現在指令起始處，運算式續行也不顯示片段。
 - 修改檔案
   - `plugins/verilog/completion.mjs`、`plugins/verilog/CHANGELOG.md`

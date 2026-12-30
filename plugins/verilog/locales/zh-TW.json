@@ -28,7 +28,7 @@
   "setting.linterArgs.title": "Linter 額外安全參數",
   "setting.linterArgs.desc": "傳遞給選定 Linter 的額外命令列旗標（以空白分隔，採非 shell 安全參數解析）。",
   "setting.formatter.title": "格式化工具",
-  "setting.formatter.desc": "自動優先使用 Verible，Verilog 也可使用 verilog-format 或 iStyle。內建縮排免裝外部工具。",
+  "setting.formatter.desc": "自動依序使用已安裝的 Verible、隨外掛提供的 Windows x64 Verible 與內建格式化。也可手動選擇其他工具。",
   "setting.formatter.verible": "Verible（verible-verilog-format）",
   "setting.formatter.vfmt": "verilog-format",
   "setting.formatter.istyle": "iStyle（iStyle）",
@@ -89,5 +89,12 @@
   "setting.linterPath.desc": "指定所選檢查工具的路徑，留空時自動尋找。",
   "setting.linter.auto": "自動",
   "setting.formatter.auto": "自動",
-  "setting.formatter.builtin": "內建"
+  "setting.formatter.builtin": "內建",
+  "setting.formatProjectFlags.title": "使用專案的 Verible 風格",
+  "setting.formatProjectFlags.desc": "讀取工作區中最近的 .verible-format.flags。格式化參數優先。",
+  "setting.builtinIndent.title": "內建縮排寬度",
+  "setting.builtinIndent.desc": "每層使用 1 到 8 個空白，留空時跟隨編輯器。",
+  "setting.formatTimeout.title": "格式化逾時（毫秒）",
+  "setting.formatTimeout.desc": "執行時間上限為 100 到 15000 毫秒。Winc 儲存時採用較短時限。",
+  "menu.formatChangedLines": "Verilog：格式化 Git 變更行"
 }

@@ -189,13 +189,13 @@ function computeIndentDelta(codeOnly) {
 /**
  * 執行內建基礎 Verilog / SystemVerilog 格式化（免外部工具、保留註解/字串/巨集、保證冪等）。
  * @param {string} source 原始程式碼
- * @param {{ indentSize?: number }} [options] 選項
+ * @param {{ indentSize?: number, useTabs?: boolean, ranges?: number[][] }} [options] 選項
  * @returns {string} 格式化後的程式碼
  */
 export function formatVerilogBuiltin(source, options = {}) {
   if (typeof source !== "string" || source.length === 0) return source || "";
   const indentSize = Math.max(1, Math.min(8, Number(options.indentSize) || 2));
-  const indentUnit = " ".repeat(indentSize);
+  const indentUnit = options.useTabs ? "\t" : " ".repeat(indentSize);
   const lines = source.split(/(\r\n|\n|\r)/);
   let level = 0;
   let mode = "code";
@@ -221,13 +221,15 @@ export function formatVerilogBuiltin(source, options = {}) {
     const original = line.replace(/^[ \t]*/, "");
     const content = mode !== "code" || continuation ? original : cleanSpacing(original);
     if (content === null || /\(\*(?!\))|(?<!\()\*\)/.test(lexed.codeOnly)) continue;
+    const lineNumber = i / 2 + 1;
+    const selected = !options.ranges || options.ranges.some(([first, last]) => lineNumber >= first && lineNumber <= last);
     if (content === "") {
-      lines[i] = "";
+      if (selected) lines[i] = "";
       continue;
     }
     const { preDedent, postDelta } = computeIndentDelta(lexed.codeOnly);
     const lineLevel = Math.max(0, level - preDedent);
-    lines[i] = indentUnit.repeat(Math.min(lineLevel, 64)) + content;
+    if (selected) lines[i] = indentUnit.repeat(Math.min(lineLevel, 64)) + content;
     level = Math.max(0, lineLevel + postDelta);
   }
   return lines.join("");

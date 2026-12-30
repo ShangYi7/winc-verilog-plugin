@@ -28,7 +28,7 @@
   "setting.linterArgs.title": "Extra Linter Arguments",
   "setting.linterArgs.desc": "Additional safe command-line flags passed to the selected linter (parsed without shell).",
   "setting.formatter.title": "Formatter Tool",
-  "setting.formatter.desc": "Auto prefers Verible, then verilog-format or iStyle for Verilog. Built-in indentation works without external tools.",
+  "setting.formatter.desc": "Auto uses installed Verible, bundled Windows x64 Verible, then the built-in formatter. Other tools can be selected explicitly.",
   "setting.formatter.verible": "Verible (verible-verilog-format)",
   "setting.formatter.vfmt": "verilog-format",
   "setting.formatter.istyle": "iStyle",
@@ -89,5 +89,12 @@
   "setting.linterPath.desc": "Set a path for an explicitly selected linter. Leave empty to detect it.",
   "setting.linter.auto": "Auto",
   "setting.formatter.auto": "Auto",
-  "setting.formatter.builtin": "Built-in"
+  "setting.formatter.builtin": "Built-in",
+  "setting.formatProjectFlags.title": "Use project Verible style",
+  "setting.formatProjectFlags.desc": "Read the nearest .verible-format.flags in the workspace. Formatter arguments take precedence.",
+  "setting.builtinIndent.title": "Built-in indent width",
+  "setting.builtinIndent.desc": "Use 1 to 8 spaces per level, or leave empty to follow the editor.",
+  "setting.formatTimeout.title": "Formatter timeout (ms)",
+  "setting.formatTimeout.desc": "Maximum runtime from 100 to 15000 ms. Winc applies a shorter save-time limit.",
+  "menu.formatChangedLines": "Verilog: Format Git Changed Lines"
 }

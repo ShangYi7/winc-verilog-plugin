@@ -29,7 +29,8 @@
 ## 多 Linter 與多 Formatter
 
 - **可選 Linter**（設定 `linter`）：`iverilog`、`verilator`、`modelsim`（`vlog`）、`xvlog`（Vivado）、`slang`、`verible`（`verible-verilog-lint`）、`auto` 或 `none`。可設定開檔（`lintOnOpen`）、儲存（`lintOnSave`）自動執行，亦可透過「Verilog：立即執行 Linter 檢查」手動重跑；支援 `includeDirs`、巨集與安全參數過濾，`xvlog`／`vlog` 自動於獨立暫存目錄執行並清理。
-- **可選 Formatter**（設定 `formatter`）：`auto` 依序找 Verible、verilog-format 和 iStyle。SystemVerilog／Verilog-AMS 的自動模式選 Verible 或內建縮排。也可直接選 `builtin` 或指定外部工具，並在 Doctor 查看選用結果。
+- **可選 Formatter**（設定 `formatter`）：Verilog／SystemVerilog 的 `auto` 依序採用已安裝的 Verible、隨附的 Windows x64 Verible 和內建格式化。可明確選 `builtin`、Verible、verilog-format 或 iStyle，並在 Doctor 查看選用結果。Verilog-AMS 自動使用內建格式化。
+- **共用 Verible 風格**：在工作區內建立 `.verible-format.flags`，每行一個風格旗標，例如 `--indentation_spaces=4`、`--port_declarations_alignment=align`。外掛從目前檔案向上找最近的風格檔，並讓 `formatterArguments` 覆寫同名旗標。
 
 ## 多外部語言伺服器（LSP）
 
@@ -48,7 +49,7 @@
 
 1. 確認 `node` 可以從 `PATH` 執行。基本補全、預覽和內建格式化使用外掛已提供的程式。
 2. 在 Winc 0.4.x 開啟「設定 → 插件 → 新增插件 → 載入開發插件」，選取 `plugins/verilog` 並啟用。更新既有開發外掛時，依提示重新允許主行程啟動，或移除後重新載入。
-3. 開啟 Verilog 專案資料夾，再打開一份 `.v` 或 `.sv` 檔。如需 Verible 的診斷或完整格式化，可另外安裝 [Verible](https://github.com/chipsalliance/verible/releases)。
+3. 開啟 Verilog 專案資料夾，再打開一份 `.v` 或 `.sv` 檔。Windows x64 隨附格式化工具。如需 Verible 的 lint 或語言伺服器，再另行安裝對應工具。 [Verible 發行頁](https://github.com/chipsalliance/verible/releases)
 
 ## 使用
 
@@ -57,6 +58,7 @@
   - **候選排序與觸發**：輸入前綴（例如 `alw`）時，普通關鍵字（如 `always`，接受後只插入 `always`）優先排在模板之前；檔案內宣告的訊號、參數、模組、巨集與跨檔模組也會即時列入候選。輸入 `.` 可在模組實例化中提示具名埠口連線，輸入 `` ` `` 可補全編譯器指令與 `` `define `` 巨集，輸入 `$` 可補全系統任務與函式，輸入 `:`（`::`）可在 SystemVerilog 補全套件成員。在註解或字串內打字不會誤彈出提示。
   - **必要相依性與權限**：`verible-verilog-ls` 本身不提供 LSP 補全，本功能透過 Winc 0.4.x 原生 `main.completion` 實作，不影響既有的 Verible 診斷與格式化（若同時使用其他支援補全的語言伺服器，Winc 會自動合併兩邊候選）。動態補全需要 `node` 在 `PATH` 裡；從舊版升級時，請到「設定 → 插件」核准新版啟用權限後即會生效。
 - **格式化**。從 Winc 的「格式化」指令整理文件，Windows 和 Linux 預設是 `Ctrl+Alt+L`。若 Winc 設有其他格式化工具，先把該語言列改回自動，以使用本外掛的格式化工具。若想在儲存時整理，再開啟「儲存時 → 格式化」。
+  - 選取程式碼後可使用 Winc 的「格式化選取範圍」。只想整理本次改動時，在編輯器右鍵選「Verilog：格式化 Git 變更行」。外掛比較目前緩衝區與 `HEAD`，因此也會納入未儲存的變更。
 - **即時診斷**。在「設定 → 語言伺服器」確認選用 `verible-verilog-ls`，並依提示啟用。試著移除一個分號，再到「問題」面板查看訊息。
 - **編譯檢查**。安裝 [Icarus Verilog](https://steveicarus.github.io/iverilog/) 並把 `iverilog` 加到 `PATH`。在 `.v` 或 `.sv` 檔的指令面板執行「Verilog：檢查目前檔案」。Winc 會先儲存檔案再檢查。這適合能獨立編譯的模組。多檔專案與自訂編譯參數請走專案自己的編譯指令。
 

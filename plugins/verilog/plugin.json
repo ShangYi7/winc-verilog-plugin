@@ -24,6 +24,25 @@
     },
     {
       "kind": "process",
+      "command": "${plugin:dir}/vendor/verible/verible-verilog-format.exe"
+    },
+    {
+      "kind": "process",
+      "command": "git",
+      "args": ["rev-parse"]
+    },
+    {
+      "kind": "process",
+      "command": "git",
+      "args": ["--literal-pathspecs", "ls-tree"]
+    },
+    {
+      "kind": "process",
+      "command": "git",
+      "args": ["cat-file", "blob"]
+    },
+    {
+      "kind": "process",
       "command": "verilog-format"
     },
     {
@@ -153,6 +172,13 @@
       "ctags-lsp.mjs",
       "linter.mjs",
       "formatter.mjs",
+      "formatter-scope.mjs",
+      "formatter-style.mjs",
+      "vendor/verible/LICENSE",
+      "vendor/verible/LICENSE-abseil",
+      "vendor/verible/LICENSE-re2",
+      "vendor/verible/NOTICE.md",
+      "vendor/verible/verible-verilog-format.exe",
       "builtin-formatter.mjs",
       "auto-detect.mjs",
       "snippets/verilog.json",
@@ -303,6 +329,27 @@
         "placeholder": "--indentation_spaces=2"
       },
       {
+        "key": "formatterProjectFlags",
+        "title": "%setting.formatProjectFlags.title%",
+        "description": "%setting.formatProjectFlags.desc%",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "builtinIndentSize",
+        "title": "%setting.builtinIndent.title%",
+        "description": "%setting.builtinIndent.desc%",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "formatterTimeout",
+        "title": "%setting.formatTimeout.title%",
+        "description": "%setting.formatTimeout.desc%",
+        "type": "string",
+        "default": "2500"
+      },
+      {
         "key": "waveformViewer",
         "title": "%setting.waveViewer.title%",
         "description": "%setting.waveViewer.desc%",
@@ -417,7 +464,8 @@
         "language": "verilog",
         "extensions": [
           "vl",
-          "svp"
+          "svp",
+          "verilog"
         ]
       },
       {
@@ -801,6 +849,15 @@
           "editor"
         ],
         "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:shangyi7.verilog.format-changed-lines",
+        "title": "%menu.formatChangedLines%",
+        "where": ["editor"],
+        "when": {
+          "extensions": ["v", "vh", "vl", "verilog", "sv", "svh", "svp", "va", "vams"],
           "remote": false
         }
       },

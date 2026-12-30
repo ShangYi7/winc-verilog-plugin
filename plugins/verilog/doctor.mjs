@@ -4,6 +4,7 @@ import { t } from "./i18n.mjs";
 import { parseConfiguredMacros } from "./preprocessor.mjs";
 import { loadProject, PROJECT_FILE } from "./project-settings.mjs";
 import { detectProjectFacts, detectSimulators, detectTool, probeWslDistros, resolveBestFormatter, resolveBestLinter } from "./auto-detect.mjs";
+import { formatterTimeoutMs } from "./formatter.mjs";
 
 const TOOL_CATALOG = [
   { id: "node", categoryKey: "doctor.cat.core", command: "node" },
@@ -168,7 +169,11 @@ export function runDoctor(options = {}) {
       lintOnOpen: settings.lintOnOpen === true,
       lintOnSave: settings.lintOnSave === true,
       formatter: formatter.id,
+      formatterSource: formatter.source,
+      formatterCommand: formatter.id === "builtin" ? "" : formatter.command,
+      formatterTimeout: formatterTimeoutMs(settings),
       lastFormatter: options.lastFormatter,
+      lastFormatterSource: options.lastFormatterSource,
       waveformViewer: String(settings.waveformViewer || "auto"),
       languageServer: String(settings.languageServer || "none"),
       vhdlLanguageServer: String(settings.vhdlLanguageServer || "none"),
@@ -215,7 +220,10 @@ export function buildDoctorPageNodes(report) {
         }),
       ],
       [t("doctor.row.formatter"), settingLabel(report.settingsSummary.formatter)],
-      ...(report.settingsSummary.lastFormatter ? [[t("doctor.row.last_formatter"), settingLabel(report.settingsSummary.lastFormatter)]] : []),
+      [t("doctor.row.formatter_source"), t(`doctor.source.${report.settingsSummary.formatterSource}`)],
+      ...(report.settingsSummary.formatterCommand ? [[t("doctor.col.path"), report.settingsSummary.formatterCommand],
+        [t("doctor.row.formatter_timeout"), `${report.settingsSummary.formatterTimeout} ms`]] : []),
+      ...(report.settingsSummary.lastFormatter ? [[t("doctor.row.last_formatter"), `${settingLabel(report.settingsSummary.lastFormatter)} · ${t(`doctor.source.${report.settingsSummary.lastFormatterSource}`)}`]] : []),
       [t("doctor.row.wave"), settingLabel(report.settingsSummary.waveformViewer)],
       [t("doctor.row.simulators"), report.simulators.filter((tool) => tool.found).map((tool) => tool.id).join(", ") || t("doctor.none")],
       [t("doctor.row.v_lsp"), settingLabel(report.settingsSummary.languageServer)],

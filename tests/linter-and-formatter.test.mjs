@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,6 +14,7 @@ import {
 import { buildFullDocumentEdits, formatVerilogSource } from "../plugins/verilog/formatter.mjs";
 import { setLocale } from "../plugins/verilog/i18n.mjs";
 import { detectTool } from "../plugins/verilog/auto-detect.mjs";
+import { gitChangedLineRanges, selectedLines } from "../plugins/verilog/formatter-scope.mjs";
 
 setLocale("en-US");
 
@@ -157,6 +159,7 @@ test("[模擬] 多 Formatter 轉接驗證（verible-verilog-format / verilog-for
 
   // 1. Verible formatter（模擬）
   const r1 = formatVerilogSource(src, { formatter: "verible-verilog-format", formatterArguments: "--indentation_spaces=2" }, {
+    bundledPath: "",
     runner: (cmd, args, input) => {
       assert.equal(cmd, "verible-verilog-format");
       assert.ok(args.includes("--failsafe_success=false"));
@@ -227,7 +230,7 @@ test("[模擬] 多 Formatter 轉接驗證（verible-verilog-format / verilog-for
 test("內建格式化保留註解、跳脫識別字和換行，重複執行結果一致", () => {
   const source = "module demo (\r\ninput x,\noutput y\r\n);\nwire \\a(if) ;\nassign y = x; // 保留空白  \n/* 圖示\n  +----+  \n*/\r\nendmodule\r\n";
   const missing = (id) => ({ command: id, source: "missing", found: false });
-  const result = formatVerilogSource(source, { formatter: "auto" }, { detector: missing, runner: () => assert.fail("內建格式化不應啟動任何工具") });
+  const result = formatVerilogSource(source, { formatter: "auto" }, { detector: missing, bundledPath: "", runner: () => assert.fail("內建格式化不應啟動任何工具") });
   assert.equal(result.formatter, "builtin");
   assert.equal(result.text, "module demo (\r\n    input x,\n    output y\r\n  );\n  wire \\a(if) ;\n  assign y = x; // 保留空白  \n  /* 圖示\n  +----+  \n*/\r\nendmodule\r\n");
   assert.deepEqual(formatVerilogSource(result.text, { formatter: "builtin" }).edits, []);
@@ -334,7 +337,7 @@ test("格式化自動選擇順序、顯式設定優先，以及工具啟動失�
   const present = new Set(["verible-format", "verilog-format", "istyle"]);
   const detector = (id) => ({ command: id, source: "PATH", found: present.has(id) });
   const source = "module m;\nwire a;\nendmodule\n";
-  assert.equal(formatVerilogSource(source, {}, { detector, runner: (command) => {
+  assert.equal(formatVerilogSource(source, {}, { detector, bundledPath: "", runner: (command) => {
     assert.equal(command, "verible-format");
     return { error: new Error("ENOENT") };
   } }).fallbackFrom, "verible-verilog-format");
@@ -342,4 +345,83 @@ test("格式化自動選擇順序、顯式設定優先，以及工具啟動失�
     assert.equal(command, "C:/tools/iStyle.exe");
     return { status: 0, stdout: source };
   } }).formatter, "istyle");
+});
+
+test("指定區間使用完整文件的縮排上下文，只送出選取行的編輯", () => {
+  const source = "module m;\r\nwire a=1;\r\nwire b=1;\r\nendmodule\r\n";
+  const ranges = selectedLines({ start: { line: 2, column: 1 }, end: { line: 3, column: 1 } });
+  const result = formatVerilogSource(source, { formatter: "builtin", builtinIndentSize: "4" }, { ranges });
+  assert.equal(result.text, "module m;\r\n    wire a = 1;\r\nwire b=1;\r\nendmodule\r\n");
+  assert.deepEqual(result.edits, [{ start: { line: 2, column: 1 }, end: { line: 3, column: 1 }, text: "    wire a = 1;\r\n" }]);
+  const outside = formatVerilogSource(source, { formatter: "verible-verilog-format" }, {
+    ranges, bundledPath: "", runner: () => ({ status: 0, stdout: source.replace("wire b=1", "wire b = 1") }),
+  });
+  assert.equal(outside.ok, false);
+  assert.equal(outside.text, source);
+  assert.deepEqual(outside.edits, []);
+  const timeout = formatVerilogSource(source, {}, {
+    detector: () => ({ found: true, command: "mock-verible", source: "PATH" }),
+    runner: () => ({ error: Object.assign(new Error("timed out"), { code: "ETIMEDOUT" }) }),
+  });
+  assert.equal(timeout.ok, false);
+  assert.equal(timeout.text, source);
+  assert.deepEqual(timeout.edits, []);
+});
+
+test("Git 變更行包含巢狀路徑的未儲存新增與修改，略過純刪除", () => {
+  const dir = mkdtempSync(join(tmpdir(), "winc-formatter-git-"));
+  try {
+    const git = (...args) => {
+      const result = spawnSync("git", ["-c", "core.autocrlf=false", ...args], { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr || result.error?.message);
+    };
+    git("init", "-q");
+    mkdirSync(join(dir, "nested folder"));
+    const filePath = join(dir, "nested folder", "demo.sv");
+    const previous = "module m;\nwire a=0;\nwire removed;\nendmodule\n";
+    writeFileSync(filePath, previous);
+    git("add", ".");
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+    assert.deepEqual(gitChangedLineRanges(filePath, "module m;\nwire a=0;\nendmodule\n"), []);
+    const edited = "module m;\nwire a=1;\nwire b=1;\nendmodule\n";
+    assert.deepEqual(gitChangedLineRanges(filePath, edited), [[2, 3]]);
+    assert.equal(readFileSync(filePath, "utf8"), previous);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("隨附 Windows x64 Verible 可用、遵從專案風格，且保留錯誤及選取區間外的內容", { skip: process.platform !== "win32" || process.arch !== "x64" }, () => {
+  const binary = resolve("plugins/verilog/vendor/verible/verible-verilog-format.exe");
+  assert.equal(createHash("sha256").update(readFileSync(binary)).digest("hex"), "1303582b81f08f6698144138cc137aa2f762ac8d84a2f61487601b923aa445e9");
+  const dir = mkdtempSync(join(tmpdir(), "winc-verible-bundle-"));
+  try {
+    const filePath = join(dir, "design.sv");
+    const file = join(dir, ".verible-format.flags");
+    writeFileSync(file, "# Style\n--indentation_spaces=6\n--port_declarations_alignment=align\n--module_net_variable_alignment=align\n");
+    const text = "module m;\nwire a=1'b0;\nwire wider = 1'b0;\nendmodule\n";
+    writeFileSync(filePath, text);
+    const detector = () => ({ found: false });
+    const options = { filePath, workspaceRoot: dir, detector };
+    const result = formatVerilogSource(text, { formatterArguments: "--indentation_spaces 4" }, options);
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.source, "bundled");
+    assert.match(result.text, /^    wire\s+a\s+=/m);
+    assert.equal(formatVerilogSource(result.text, { formatterArguments: "--indentation_spaces 4" }, options).text, result.text);
+    const scoped = formatVerilogSource(text, {}, { ...options, ranges: [[2, 2]] });
+    assert.equal(scoped.ok, true, scoped.error);
+    assert.match(scoped.text, /^      wire a\s*=\s*1'b0;/m);
+    assert.ok(scoped.text.includes("\nwire wider = 1'b0;\n"));
+    const compiled = join(dir, "formatted.sv");
+    writeFileSync(compiled, result.text);
+    const compile = spawnSync("iverilog", ["-g2012", "-tnull", compiled], { encoding: "utf8" });
+    assert.equal(compile.status, 0, compile.stderr || compile.error?.message);
+    const broken = "module broken; initial if(\n";
+    assert.deepEqual(formatVerilogSource(broken, {}, options).edits, []);
+    writeFileSync(file, "--flagfile=other.flags\n");
+    assert.match(formatVerilogSource(text, {}, options).error, /Unsupported Verible/);
+    assert.equal(readFileSync(filePath, "utf8"), text);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

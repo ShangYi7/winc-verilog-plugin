@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, opendirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // NOTE: 惰性偵測快取（預設 30 秒 TTL），避免重複掃描也絕不在啟動階段阻塞。
 const CACHE_TTL_MS = 30000;
@@ -285,6 +286,8 @@ const FORMATTER_PRIORITY = [
   { id: "verilog-format", toolId: "verilog-format" },
   { id: "istyle", toolId: "istyle" },
 ];
+const BUNDLED_VERIBLE = process.platform === "win32" && process.arch === "x64"
+  ? fileURLToPath(new URL("./vendor/verible/verible-verilog-format.exe", import.meta.url)) : "";
 
 /**
  * 決定目前生效的格式化工具：顯式設定永遠優先；auto 依序挑選最佳已安裝外部工具，否則自動回落 builtin。
@@ -296,6 +299,10 @@ export function resolveBestFormatter(settings = {}, options = {}) {
   const detector = options.detector || detectTool;
   const configured = String(settings.formatter || "auto").toLowerCase();
   const explicitPath = typeof settings.formatterPath === "string" ? settings.formatterPath.trim() : "";
+  const bundledPath = options.bundledPath ?? BUNDLED_VERIBLE;
+  const bundled = bundledPath && !options.skipBundled && existsSync(bundledPath)
+    ? { id: "verible-verilog-format", command: bundledPath, source: "bundled", autoSelected: true, found: true }
+    : null;
 
   if (configured === "builtin") {
     return { id: "builtin", command: "builtin", source: "setting", autoSelected: false, found: true };
@@ -306,6 +313,7 @@ export function resolveBestFormatter(settings = {}, options = {}) {
       return { id: configured, command: explicitPath || configured, source: "setting", autoSelected: false };
     }
     const found = detector(entry.toolId, { explicitPath });
+    if (!explicitPath && !found.found && configured === "verible-verilog-format" && bundled) return { ...bundled, autoSelected: false };
     return {
       id: entry.id,
       command: found.command,
@@ -322,13 +330,14 @@ export function resolveBestFormatter(settings = {}, options = {}) {
       : filename.startsWith("verilog-format") || filename.endsWith(".jar") ? "verilog-format" : "verible-verilog-format";
     return resolveBestFormatter({ ...settings, formatter: id }, options);
   }
-  for (const entry of FORMATTER_PRIORITY) {
-    if (entry.id !== "verible-verilog-format" && /\.(sv|svh|svp|va|vams)$/i.test(options.filePath ?? "")) continue;
-    const found = detector(entry.toolId, {});
+  if (!options.skipInstalled && !/\.(va|vams)$/i.test(options.filePath ?? "")) {
+    const found = detector("verible-format", {});
     if (found.found && !found.inWsl && !/\.(cmd|bat)$/i.test(found.command)) {
-      return { id: entry.id, command: found.command, source: found.source, autoSelected: true, found: true };
+      return { id: "verible-verilog-format", command: found.command, source: found.source, autoSelected: true, found: true };
     }
   }
+  // Verible 的語法範圍是 Verilog 與 SystemVerilog，AMS 保留內建格式化。
+  if (bundled && !/\.(va|vams)$/i.test(options.filePath ?? "")) return bundled;
   return { id: "builtin", command: "builtin", source: "builtin", autoSelected: true, found: true };
 }
 

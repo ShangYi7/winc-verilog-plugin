@@ -1,11 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { parseSafeArgs } from "./linter.mjs";
 import { resolveBestFormatter } from "./auto-detect.mjs";
 import { formatVerilogBuiltin } from "./builtin-formatter.mjs";
 import { t } from "./i18n.mjs";
+import { scopedFormatEdits } from "./formatter-scope.mjs";
+import { veribleStyleArguments } from "./formatter-style.mjs";
 
 const DEFAULT_COMMANDS = {
   "verible-verilog-format": "verible-verilog-format",
@@ -21,7 +23,7 @@ const DEFAULT_COMMANDS = {
  */
 export function buildFullDocumentEdits(original, formatted) {
   if (original === formatted) return [];
-  const lines = original.split(/\r?\n/);
+  const lines = original.split(/\r\n|\r|\n/);
   const lastLine = lines.length;
   const lastCol = [...(lines[lastLine - 1] ?? "")].length + 1;
   return [{
@@ -31,28 +33,57 @@ export function buildFullDocumentEdits(original, formatted) {
   }];
 }
 
+/** Winc 儲存時有更短的宿主時限，外掛仍以設定值限制子行程的執行時間。 */
+export function formatterTimeoutMs(settings) {
+  return Math.max(100, Math.min(15000, Math.trunc(Number(settings.formatterTimeout)) || 2500));
+}
+
 /**
  * 依據設定執行選定的格式化工具（verible-verilog-format / verilog-format / iStyle）。
  * @param {string} text 原始檔案內容
  * @param {object} [settings] 插件設定
- * @param {{ filePath?: string, runner?: Function }} [options] 執行選項（runner 供測試注入模擬）
+ * @param {{ filePath?: string, workspaceRoot?: string, ranges?: number[][], editor?: { tabSize?: number, insertSpaces?: boolean }, runner?: Function }} [options] 執行選項
  * @returns {{ ok: boolean, formatter: string, text: string, edits: Array<object>, error?: string }}
  */
 export function formatVerilogSource(text, settings = {}, options = {}) {
-  const selection = resolveBestFormatter(settings, options);
-  const builtin = (fallbackFrom) => {
-    const formatted = formatVerilogBuiltin(text);
-    return { ok: true, formatter: "builtin", text: formatted, edits: buildFullDocumentEdits(text, formatted), fallbackFrom };
-  };
+  const explicit = typeof settings.formatterPath === "string" ? settings.formatterPath.trim() : "";
+  const effective = explicit && options.workspaceRoot && !isAbsolute(explicit) && /[\\/]/.test(explicit)
+    ? { ...settings, formatterPath: resolve(options.workspaceRoot, explicit) } : settings;
+  const selection = resolveBestFormatter(effective, options);
   const formatter = selection.id;
+  const ranges = options.ranges;
+  const success = (formatted) => {
+    try {
+      const scope = ranges ?? [[1, text.split(/\r\n|\r|\n/).length]];
+      const edits = scopedFormatEdits(text, formatted, scope);
+      return { ok: true, formatter, source: selection.source, text: formatted, edits };
+    } catch (error) {
+      // 全文模式可退回單一編輯；指定區間時不能犧牲未選取行來降低差異數量。
+      if (!ranges) return { ok: true, formatter, source: selection.source, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
+      return { ok: false, formatter, text, edits: [], error: error.message };
+    }
+  };
+  const builtin = () => {
+    const indentSize = Number(effective.builtinIndentSize || options.editor?.tabSize) || 2;
+    const useTabs = !effective.builtinIndentSize && options.editor?.insertSpaces === false;
+    return success(formatVerilogBuiltin(text, { indentSize, useTabs, ranges }));
+  };
+  if (ranges?.length === 0) return success(text);
   if (formatter === "builtin") return builtin();
+  if (ranges && formatter !== "verible-verilog-format") return { ok: false, formatter, text, edits: [], error: t("tool.format_range_unsupported") };
   const defaultCmd = DEFAULT_COMMANDS[formatter];
   if (!defaultCmd) {
     return { ok: false, formatter, text, edits: [], error: t("tool.unsupported_formatter", { formatter }) };
   }
   const command = selection.command || defaultCmd;
   const failed = (res) => {
-    if (selection.autoSelected && res.error) return builtin(formatter);
+    const launchError = res.error && /^(ENOENT|EACCES|ENOEXEC|EINVAL|UNKNOWN)$/.test(res.error.code || res.error.message);
+    if (selection.autoSelected && launchError) {
+      const retry = formatVerilogSource(text, effective, {
+        ...options, skipInstalled: true, skipBundled: selection.source === "bundled" || options.skipBundled,
+      });
+      return retry.ok ? { ...retry, fallbackFrom: formatter } : retry;
+    }
     const detail = res.error?.message || String(res.stderr || "").trim() || String(res.status);
     return { ok: false, formatter, text, edits: [], error: t("tool.format_error", { formatter, detail }) };
   };
@@ -60,27 +91,32 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
 
   let extraArgs;
   try {
-    extraArgs = parseSafeArgs(settings.formatterArguments);
+    extraArgs = formatter === "verible-verilog-format" ? veribleStyleArguments(effective, options) : parseSafeArgs(effective.formatterArguments);
   } catch (err) {
     return { ok: false, formatter, text, edits: [], error: err.message };
   }
 
+  const timeout = formatterTimeoutMs(effective);
   const execFn = options.runner || ((cmd, args, input, cwd) => spawnSync(cmd, args, {
     input,
     cwd,
     encoding: "utf8",
-    timeout: 15000,
+    timeout,
     maxBuffer: 16 * 1024 * 1024,
     windowsHide: true,
     shell: false,
   }));
 
   if (formatter === "verible-verilog-format") {
-    const args = ["--failsafe_success=false", ...extraArgs, "-"];
-    const res = execFn(command, args, text, undefined);
+    const args = ["--failsafe_success=false", ...extraArgs];
+    if (ranges) args.push(`--lines=${ranges.map(([start, end]) => `${start}-${end}`).join(",")}`);
+    if (options.filePath) args.push(`--stdin_name=${options.filePath}`);
+    const res = execFn(command, [...args, "-"], text, options.filePath ? dirname(options.filePath) : undefined);
     if (res.error || res.status !== 0) return failed(res);
-    const formatted = String(res.stdout ?? "");
-    return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
+    let formatted = String(res.stdout ?? "");
+    if (text.trim() && !formatted.trim()) return failed({ stderr: t("tool.format_empty") });
+    if (ranges && /\r\n/.test(text) && !/(?<!\r)\n|\r(?!\n)/.test(text)) formatted = formatted.replace(/\r?\n/g, "\r\n");
+    return success(formatted);
   }
 
   if (formatter === "istyle") {
@@ -88,14 +124,16 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
     const res = execFn(command, args, text, undefined);
     if (res.error || res.status !== 0) return failed(res);
     const formatted = String(res.stdout ?? "");
-    return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
+    if (text.trim() && !formatted.trim()) return failed({ stderr: t("tool.format_empty") });
+    return success(formatted);
   }
 
   // verilog-format：採用暫存檔執行 `-f <tmp>`，避免直接改寫編輯器磁碟原檔；若路徑指向 .jar 則自動透過 java -jar 執行
-  const tempDir = mkdtempSync(join(tmpdir(), "winc-vfmt-"));
-  const ext = extname(options.filePath || "") || ".v";
-  const tmpFile = join(tempDir, basename(options.filePath || `buffer${ext}`));
+  let tempDir;
   try {
+    tempDir = mkdtempSync(join(tmpdir(), "winc-vfmt-"));
+    const ext = extname(options.filePath || "") || ".v";
+    const tmpFile = join(tempDir, basename(options.filePath || `buffer${ext}`));
     writeFileSync(tmpFile, text, "utf8");
     const isJar = /\.jar$/i.test(command);
     const actualCmd = isJar ? "java" : command;
@@ -105,10 +143,10 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
     const res = execFn(actualCmd, args, undefined, tempDir);
     if (res.error || res.status !== 0) return failed(res);
     const formatted = readFileSync(tmpFile, "utf8");
-    return { ok: true, formatter, text: formatted, edits: buildFullDocumentEdits(text, formatted) };
+    return success(formatted);
   } catch (error) {
     return failed({ error });
   } finally {
-    rmSync(tempDir, { recursive: true, force: true });
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   }
 }

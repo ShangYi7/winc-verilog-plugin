@@ -3,6 +3,7 @@ import { basename, dirname, extname } from "node:path";
 import { completionProvider, KIND } from "./completion.mjs";
 import { buildDoctorPageNodes, runDoctor } from "./doctor.mjs";
 import { formatVerilogSource } from "./formatter.mjs";
+import { gitChangedLineRanges, selectedLines } from "./formatter-scope.mjs";
 import { runLinter } from "./linter.mjs";
 import { clearAutoDetectCache, detectTool } from "./auto-detect.mjs";
 import { setLocale, t } from "./i18n.mjs";
@@ -35,6 +36,7 @@ let nextRequestId = 100000;
 let lastPeekData = null;
 let lastActiveFile = "";
 let lastFormatter;
+let lastFormatterSource;
 
 function send(message) {
   const payload = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -368,7 +370,7 @@ function frame(id, params) {
 }
 
 function renderDoctor(tab, activeFile = lastActiveFile) {
-  const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings, lastFormatter });
+  const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings, lastFormatter, lastFormatterSource });
   notify("winc/render", { page: DOCTOR_PAGE, tab, wide: true, nodes: buildDoctorPageNodes(report) });
   return report;
 }
@@ -567,6 +569,23 @@ async function handleCtagsAction(action, context) {
   }
 }
 
+/** 以 Git HEAD 為基準，只將改動的行送給格式化器。Winc 套用時再檢查文件版本。 */
+async function formatChangedLines(path) {
+  const editor = await requestHost("winc/getEditor");
+  const doc = completion.getDocument(editor?.document);
+  if (!doc?.path || (path && doc.path !== path)) throw new Error(t("tool.format_git"));
+  const ranges = gitChangedLineRanges(doc.path, doc.text);
+  if (ranges.length === 0) {
+    notify("winc/notify", { message: t("tool.format_no_changes"), kind: "info" });
+    return;
+  }
+  const result = formatVerilogSource(doc.text, pluginSettings, { filePath: doc.path, workspaceRoot, ranges });
+  if (!result.ok) throw new Error(result.error);
+  lastFormatter = result.formatter;
+  lastFormatterSource = result.source;
+  if (result.edits.length) await requestHost("winc/applyEdit", { document: doc.document, revision: doc.revision, edits: result.edits });
+}
+
 function dispatch({ id, method, params = {}, result, error }) {
   if (!method && id !== undefined && pendingRequests.has(id)) {
     const waiter = pendingRequests.get(id);
@@ -613,12 +632,13 @@ function dispatch({ id, method, params = {}, result, error }) {
   if (method === "winc/format") {
     if (id !== undefined) {
       const doc = completion.getDocument(params.document);
-      if (!doc || typeof doc.text !== "string") {
+      if (!doc || typeof doc.text !== "string" || (params.revision !== undefined && doc.revision !== params.revision)) {
         send({ id, result: { edits: [] } });
       } else {
-        const res = formatVerilogSource(doc.text, pluginSettings, { filePath: doc.path });
+        const res = formatVerilogSource(doc.text, pluginSettings, { filePath: doc.path, workspaceRoot, ranges: selectedLines(params.range), editor: params.options });
         if (res.ok) {
           lastFormatter = res.formatter;
+          lastFormatterSource = res.source;
           if (res.fallbackFrom) notify("winc/notify", { message: t("tool.format_fallback", { formatter: res.fallbackFrom }), kind: "warning" });
           send({ id, result: { edits: res.edits } });
         } else {
@@ -705,9 +725,11 @@ function dispatch({ id, method, params = {}, result, error }) {
     openWaveformByMode(params.context?.path, "external").catch((error) => {
       notify("winc/notify", { message: error.message, kind: "error" });
     });
+  } else if (method === "winc/action" && params.action === "format-changed-lines") {
+    formatChangedLines(params.context?.path).catch((error) => notify("winc/notify", { message: error.message, kind: "error" }));
   } else if (method === "winc/action" && params.action === "run-doctor") {
     const activeFile = params.context?.path || lastActiveFile;
-    const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings, lastFormatter });
+    const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings, lastFormatter, lastFormatterSource });
     for (const tabId of doctorTabs) {
       notify("winc/render", { page: DOCTOR_PAGE, tab: tabId, wide: true, nodes: buildDoctorPageNodes(report) });
     }
