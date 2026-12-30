@@ -279,12 +279,13 @@
       {
         "key": "waveformViewer",
         "title": "VCD 波形檢視器",
-        "description": "開啟 VCD 波形時使用自動選擇、內建互動檢視器或外部檢視器。",
+        "description": "開啟 VCD 波形時使用自動選擇、內建互動檢視器、VaporView（WCP v0）或外部檢視器。",
         "type": "choice",
         "default": "auto",
         "options": [
           "auto",
           "builtin",
+          "vaporview",
           "surfer",
           "gtkwave",
           "custom"
@@ -292,10 +293,21 @@
         "optionLabels": [
           "自動選擇（本機小檔內建、大檔/FST 用外部）",
           "Winc 內建互動波形檢視器",
+          "VaporView（WCP v0 loopback）",
           "Surfer（surfer）",
           "GTKWave（gtkwave）",
           "自訂外部檢視器"
         ]
+      },
+      {
+        "key": "wcpPort",
+        "title": "VaporView WCP 連接埠",
+        "description": "VaporView 或其他相容 WCP v0 波形檢視器的本機 127.0.0.1 連接埠（預設 54322）。",
+        "type": "number",
+        "default": 54322,
+        "min": 1024,
+        "max": 65535,
+        "integer": true
       },
       {
         "key": "externalWaveformViewerPath",

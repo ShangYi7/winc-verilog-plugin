@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:net";
 import {
   BUILTIN_VCD_MAX_BYTES,
   chooseWaveformViewer,
   launchExternalWaveformViewer,
+  sendWcpLoad,
 } from "../plugins/verilog/waveform-viewer-router.mjs";
 import { buildDoctorPageNodes, runDoctor } from "../plugins/verilog/doctor.mjs";
 
@@ -51,6 +53,55 @@ test("VCD 波形檢視器路由：自動選擇、強制內建、強制外部與�
   assert.deepEqual(launchedArgs.args, ["C:/sim/tb.vcd"]);
   assert.equal(launchedArgs.opts.shell, false);
   assert.equal(launchedArgs.opts.detached, true);
+});
+
+test("VaporView WCP v0 loopback 協定交握與 load 命令端對端驗證", async () => {
+  // 1. chooseWaveformViewer 支援 vaporview 模式
+  const route = chooseWaveformViewer("C:/sim/tb.vcd", { waveformViewer: "vaporview", wcpPort: 54322 });
+  assert.equal(route.mode, "wcp");
+  assert.equal(route.host, "127.0.0.1");
+  assert.equal(route.port, 54322);
+
+  // 2. 啟動符合 WCP_DOCS.md v0 規格（NUL 結尾 JSON）的本機 loopback 測試伺服器
+  const received = [];
+  const server = createServer((socket) => {
+    let buf = Buffer.alloc(0);
+    socket.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      let idx;
+      while ((idx = buf.indexOf(0)) !== -1) {
+        const msg = JSON.parse(buf.subarray(0, idx).toString("utf8"));
+        buf = buf.subarray(idx + 1);
+        received.push(msg);
+        if (msg.type === "greeting") {
+          socket.write(`${JSON.stringify({ type: "greeting", version: "0", commands: ["load", "reload"] })}\0`);
+        } else if (msg.type === "command" && msg.command === "load") {
+          socket.write(`${JSON.stringify({ type: "response", command: "ack" })}\0`);
+          socket.write(`${JSON.stringify({ type: "event", event: "waveforms_loaded", source: msg.source })}\0`);
+        }
+      }
+    });
+  });
+
+  await new Promise((res) => server.listen(0, "127.0.0.1", res));
+  const port = server.address().port;
+  try {
+    const okRes = await sendWcpLoad("C:/sim/tb.vcd", { host: "127.0.0.1", port, timeoutMs: 3000 });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.loaded, true);
+    assert.equal(received[0].type, "greeting");
+    assert.equal(received[0].version, "0");
+    assert.equal(received[1].type, "command");
+    assert.equal(received[1].command, "load");
+    assert.equal(received[1].source, "C:/sim/tb.vcd");
+  } finally {
+    await new Promise((res) => server.close(res));
+  }
+
+  // 3. 關閉伺服器後連線失敗應回報清楚錯誤
+  const failRes = await sendWcpLoad("C:/sim/tb.vcd", { host: "127.0.0.1", port, timeoutMs: 1500 });
+  assert.equal(failRes.ok, false);
+  assert.match(failRes.error, /無法連線 VaporView WCP/);
 });
 
 test("[真實環境] Doctor 檢查本機工具、WSL、includeDirs 與設定，且嚴格不修改任何 HDL 檔案", () => {

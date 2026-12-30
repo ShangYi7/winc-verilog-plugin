@@ -2,6 +2,10 @@
 
 ## 2026-12-30（開發中）
 
+- 強化未儲存文件自訂變數即時補全與 VaporView WCP v0 loopback 波形整合：
+  - 於 `completion.mjs` 補齊逗號多筆 `parameter`/`localparam`、`function`/`task` 形式參數與 `for` 迴圈區域變數擷取，確保 `.v`/`.sv` 未儲存編輯中的自訂變數於 Ctags 未安裝時仍可依可見範圍優先補全並精準替換。
+  - 於 `waveform-viewer-router.mjs`、`open-waveform.mjs` 與 `plugin.json` 新增 VaporView 官方 WCP v0 loopback（`127.0.0.1:<wcpPort>`，NUL 結尾 JSON `greeting` + `load`）支援，無需強行啟動 VS Code 即可直接載入波形。
+  - 於 `tests/completion-and-syntax.test.mjs` 與 `tests/waveform-router-and-doctor.test.mjs` 補齊未儲存自訂變數與 WCP v0 loopback TCP 端對端驗證。
 - 新增 VCD 內建／外部波形檢視器自動選擇與各入口、6 種外部 LSP 設定與只讀 Doctor 診斷工具：
   - 建立 `waveform-viewer-router.mjs` 支援 `auto`、`builtin`、`surfer`、`gtkwave`、`custom` 模式，本機 16 MiB 以內 VCD 自動用內建互動檢視器、FST 或超大 VCD 自動轉外部檢視器；提供「開啟波形（依設定自動選擇）」、「使用內建波形檢視器開啟」、「使用外部波形檢視器開啟」與內建波形頁的「外部檢視器」按鈕。
   - 於 `plugin.json` 的 `contributes.languageServers` 註冊 `verible-verilog-ls`、`svls`、`veridian`、`hdl_checker`、`vhdl_ls` 與 `tclsp` 共 6 種可選外部 LSP，並以設定項條件切換。

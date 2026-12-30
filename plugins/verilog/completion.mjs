@@ -816,14 +816,31 @@ export function extractSymbols(text, dialect = "systemverilog") {
     }
   }
 
-  // 4. parameter / localparam
-  for (const match of code.matchAll(/\b(parameter|localparam)\b[^;]*?\b([A-Za-z_][A-Za-z0-9_$]*)\s*=/g)) {
-    addSymbol(match[2], KIND.CONSTANT, match[1]);
+  // 4. parameter / localparam（含逗號分隔多筆宣告）
+  for (const match of code.matchAll(/\b(parameter|localparam)\b([^;]+);/g)) {
+    const [, pKind, body] = match;
+    for (const part of body.split(",")) {
+      const m = /\b([A-Za-z_][A-Za-z0-9_$]*)\s*=/.exec(part);
+      if (m) addSymbol(m[1], KIND.CONSTANT, pKind);
+    }
   }
 
-  // 5. function / task
-  for (const match of code.matchAll(/\b(function|task)\s+(?:(?:automatic|static)\s+)?(?:[^;(\r\n]*?\s+)?([A-Za-z_][A-Za-z0-9_$]*)\s*[;(]/g)) {
+  // 5. function / task 與其形式參數
+  for (const match of code.matchAll(/\b(function|task)\s+(?:(?:automatic|static)\s+)?(?:[^;(\r\n]*?\s+)?([A-Za-z_][A-Za-z0-9_$]*)\s*(?:\(([^)]*)\))?\s*;/g)) {
     addSymbol(match[2], match[1] === "function" ? KIND.FUNCTION : KIND.METHOD, match[1]);
+    if (match[3]) {
+      for (const arg of parseModulePorts(match[3], dialect)) {
+        addSymbol(arg.name, KIND.VARIABLE, `${match[2]} 參數 (${arg.detail})`);
+      }
+    }
+  }
+
+  // 5b. for 迴圈區域變數（例如 for (int idx = 0; ...) 或 for (integer i = 0; ...)）
+  const forVarPattern = dialect === "systemverilog"
+    ? /\bfor\s*\(\s*(?:int|integer|byte|shortint|longint|logic|bit|genvar)\s+(?:signed|unsigned\s+)?(?:\[[^\]]*\]\s*)?([A-Za-z_][A-Za-z0-9_$]*)\s*=/g
+    : /\bfor\s*\(\s*(?:integer|genvar)\s+([A-Za-z_][A-Za-z0-9_$]*)\s*=/g;
+  for (const match of code.matchAll(forVarPattern)) {
+    addSymbol(match[1], KIND.VARIABLE, "迴圈區域變數");
   }
 
   // 6. 訊號與變數宣告（依方言只辨識合法型別關鍵字，確保 .v 中 `wire logic;` 會擷取 `logic` 為變數名）

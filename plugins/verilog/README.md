@@ -35,7 +35,7 @@
 
 ## VCD 內建與外部波形檢視器
 
-- 設定 `waveformViewer` 支援 `auto`（本機 ≤ 16 MiB VCD 使用內建互動分頁，FST 或超大 VCD 自動改用外部檢視器）、`builtin`、`surfer`、`gtkwave`、`custom`（搭配 `externalWaveformViewerPath`）。
+- 設定 `waveformViewer` 支援 `auto`（本機 ≤ 16 MiB VCD 使用內建互動分頁，FST 或超大 VCD 自動改用外部檢視器）、`builtin`、`vaporview`（透過官方 WCP v0 loopback `127.0.0.1:<wcpPort>` 傳送 `load`，無需額外啟動 VS Code）、`surfer`、`gtkwave`、`custom`（搭配 `externalWaveformViewerPath`）。
 - 提供「Verilog：開啟波形（依設定自動選擇）」、「Verilog：使用內建波形檢視器開啟」、「Verilog：使用外部波形檢視器開啟」，內建波形分頁亦提供「外部檢視器」一鍵切換按鈕。
 
 ## 環境診斷（Doctor）

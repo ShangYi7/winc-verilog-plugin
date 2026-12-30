@@ -188,6 +188,86 @@ test("使用者自訂識別字不被誤歸為關鍵字，且跨檔符號自動�
   assert.equal(crossMod.kind, KIND.MODULE);
 });
 
+test("未儲存目前文件即時提示使用者自訂變數、port、parameter/localparam 與區域變數（Ctags 未安裝仍可用，依可見範圍排序）", () => {
+  // 模擬 Ctags 未安裝（external provider 拋錯），確認同檔未儲存宣告完全不受影響
+  const provider = completionProvider(() => {}, {
+    getExternalSymbols: () => { throw new Error("ctags not installed"); },
+  });
+
+  // 1. .v 未儲存內容：module port、parameter/localparam、wire/reg、for 區域變數
+  const vSrc = [
+    "module my_fifo #(",
+    "  parameter FIFO_DEPTH = 16,",
+    "  parameter FIFO_WIDTH = 8",
+    ") (",
+    "  input wire fifo_clk,",
+    "  output reg [FIFO_WIDTH-1:0] fifo_dout",
+    ");",
+    "  localparam FIFO_MASK = 15, FIFO_HALF = 8;",
+    "  wire fifo_empty_flag;",
+    "  reg [3:0] fifo_wr_ptr;",
+    "  integer fifo_loop_idx;",
+    "  always @(*) begin",
+    "    for (fifo_loop_idx = 0; fifo_loop_idx < 4; fifo_loop_idx = fifo_loop_idx + 1) begin",
+    "    end",
+    "  end",
+    "  fifo_",
+    "endmodule",
+  ].join("\n");
+  openDoc(provider, { document: 40, path: "C:/proj/unsaved_fifo.v", text: vSrc });
+  const vRes = provider.complete({
+    document: 40,
+    revision: 1,
+    position: { line: 16, column: 8 },
+    trigger: "character",
+    character: "_",
+  });
+  const vLabels = vRes.items.map((i) => i.label);
+  for (const expected of ["FIFO_DEPTH", "FIFO_WIDTH", "FIFO_MASK", "FIFO_HALF", "fifo_clk", "fifo_dout", "fifo_empty_flag", "fifo_wr_ptr", "fifo_loop_idx"]) {
+    assert.ok(vLabels.includes(expected), `.v 未儲存文件應即時提示 ${expected}`);
+  }
+  const pickedV = vRes.items.find((i) => i.label === "fifo_empty_flag");
+  assert.equal(applyCompletion(vSrc, pickedV).split("\n")[15], "  fifo_empty_flag");
+
+  // 2. .sv 未儲存內容：logic、function 參數、for (int local_cnt = ...) 區域變數，並驗證本檔優先於跨檔
+  openDoc(provider, {
+    document: 41,
+    path: "C:/proj/other_mod.sv",
+    text: "module sig_remote_mod; endmodule\n",
+  });
+  const svSrc = [
+    "module sv_top(input logic sig_in_port, output logic sig_out_port);",
+    "  localparam int sig_limit = 32;",
+    "  logic [7:0] sig_local_bus;",
+    "  function automatic logic sig_helper(input logic sig_arg_x);",
+    "    for (int sig_iter = 0; sig_iter < 4; sig_iter++) begin",
+    "      sig_",
+    "    end",
+    "    return sig_arg_x;",
+    "  endfunction",
+    "endmodule",
+  ].join("\n");
+  openDoc(provider, { document: 42, path: "C:/proj/unsaved_top.sv", text: svSrc });
+  const svRes = provider.complete({
+    document: 42,
+    revision: 1,
+    position: { line: 6, column: 11 },
+    trigger: "character",
+    character: "_",
+  });
+  const svLabels = svRes.items.map((i) => i.label);
+  for (const expected of ["sig_in_port", "sig_out_port", "sig_limit", "sig_local_bus", "sig_helper", "sig_arg_x", "sig_iter", "sig_remote_mod"]) {
+    assert.ok(svLabels.includes(expected), `.sv 應即時提示 ${expected}`);
+  }
+  // 驗證可見範圍排序：目前文件宣告排在跨檔模組之前
+  assert.ok(
+    svLabels.indexOf("sig_local_bus") < svLabels.indexOf("sig_remote_mod"),
+    "目前文件變數應優先於跨檔符號",
+  );
+  const pickedSv = svRes.items.find((i) => i.label === "sig_local_bus");
+  assert.equal(applyCompletion(svSrc, pickedSv).split("\n")[5], "      sig_local_bus");
+});
+
 test("snippets JSON 與 6 份語法檔皆存在且格式正確", () => {
   const vSnip = JSON.parse(readFileSync(join(PLUGIN_DIR, "snippets/verilog.json"), "utf8"));
   const vamsSnip = JSON.parse(readFileSync(join(PLUGIN_DIR, "snippets/verilog-ams.json"), "utf8"));

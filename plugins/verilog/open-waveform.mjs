@@ -18,7 +18,7 @@ import { buildInactiveHighlightPayloads, loadProjectMacros, parseConfiguredMacro
 import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
 import { applyView, captureView, RADICES, readView, saveView } from "./waveform-settings.mjs";
-import { chooseWaveformViewer, launchExternalWaveformViewer } from "./waveform-viewer-router.mjs";
+import { chooseWaveformViewer, launchExternalWaveformViewer, sendWcpLoad } from "./waveform-viewer-router.mjs";
 import { stimulusPage, timeAt, validFrame } from "./stimulus-page.mjs";
 import { adjustRange, drawFrame, MAX_VISIBLE, nearestEdge, ticksLabel, valueAt, visibleSignals, zoom } from "./waveform-view.mjs";
 
@@ -295,8 +295,16 @@ function clicked(tab, state, id) {
     } else if (id === "open-external") {
       try {
         const chosen = chooseWaveformViewer(state.path, pluginSettings, { forceMode: "external" });
-        const launched = launchExternalWaveformViewer(chosen.command, state.path);
-        state.message = launched.ok ? `已使用外部檢視器 ${chosen.command} 開啟波形。` : (launched.error || "無法啟動外部檢視器。");
+        if (chosen.mode === "wcp") {
+          state.message = chosen.reason;
+          sendWcpLoad(state.path, { host: chosen.host, port: chosen.port }).then((res) => {
+            state.message = res.ok ? `已透過 WCP（${res.host}:${res.port}）載入波形。` : (res.error || "WCP 載入失敗。");
+            render(tab, state);
+          });
+        } else {
+          const launched = launchExternalWaveformViewer(chosen.command, state.path);
+          state.message = launched.ok ? `已使用外部檢視器 ${chosen.command} 開啟波形。` : (launched.error || "無法啟動外部檢視器。");
+        }
       } catch (error) {
         state.message = error.message;
       }
@@ -361,10 +369,14 @@ function renderDoctor(tab, activeFile = lastActiveFile) {
   return report;
 }
 
-function openWaveformByMode(contextPath, forceMode) {
+async function openWaveformByMode(contextPath, forceMode) {
   const waveformPath = findWaveform(contextPath);
   const decision = chooseWaveformViewer(waveformPath, pluginSettings, { forceMode });
-  if (decision.mode === "external") {
+  if (decision.mode === "wcp") {
+    const res = await sendWcpLoad(waveformPath, { host: decision.host, port: decision.port });
+    if (!res.ok) throw new Error(res.error || "無法透過 WCP 載入波形。");
+    notify("winc/notify", { message: decision.reason, kind: "info" });
+  } else if (decision.mode === "external") {
     const res = launchExternalWaveformViewer(decision.command, waveformPath);
     if (!res.ok) throw new Error(res.error || "無法啟動外部波形檢視器。");
     notify("winc/notify", { message: decision.reason, kind: "info" });
@@ -664,23 +676,17 @@ function dispatch({ id, method, params = {}, result, error }) {
       notify("winc/notify", { message: error.message, kind: "error" });
     }
   } else if (method === "winc/action" && params.action === "open-waveform") {
-    try {
-      openWaveformByMode(params.context?.path, undefined);
-    } catch (error) {
+    openWaveformByMode(params.context?.path, undefined).catch((error) => {
       notify("winc/notify", { message: error.message, kind: "error" });
-    }
+    });
   } else if (method === "winc/action" && params.action === "open-waveform-builtin") {
-    try {
-      openWaveformByMode(params.context?.path, "builtin");
-    } catch (error) {
+    openWaveformByMode(params.context?.path, "builtin").catch((error) => {
       notify("winc/notify", { message: error.message, kind: "error" });
-    }
+    });
   } else if (method === "winc/action" && params.action === "open-waveform-external") {
-    try {
-      openWaveformByMode(params.context?.path, "external");
-    } catch (error) {
+    openWaveformByMode(params.context?.path, "external").catch((error) => {
       notify("winc/notify", { message: error.message, kind: "error" });
-    }
+    });
   } else if (method === "winc/action" && params.action === "run-doctor") {
     const activeFile = params.context?.path || lastActiveFile;
     const report = runDoctor({ workspaceRoot, activeFile, settings: pluginSettings });
