@@ -271,11 +271,12 @@ test("未儲存目前文件即時提示使用者自訂變數、port、parameter/
 test("snippets JSON 與 6 份語法檔皆存在且格式正確", () => {
   const vSnip = JSON.parse(readFileSync(join(PLUGIN_DIR, "snippets/verilog.json"), "utf8"));
   const vamsSnip = JSON.parse(readFileSync(join(PLUGIN_DIR, "snippets/verilog-ams.json"), "utf8"));
-  assert.ok(Object.keys(vSnip).length >= 15);
+  assert.ok(Object.keys(vSnip).length >= 12);
   assert.ok(Object.keys(vamsSnip).length >= 10);
-  // 確認靜態 snippet 沒有用純 assign 搶占關鍵字
+  // 確認靜態 snippet 不以純 assign 搶占關鍵字，也不與 completion.mjs 動態模板重複
   const prefixes = Object.values(vSnip).map((entry) => entry.prefix);
   assert.ok(!prefixes.includes("assign"), "靜態 snippet 不應以純 assign 覆蓋純關鍵字");
+  assert.ok(!prefixes.includes("assign_stmt"), "assign_stmt 由 completion.mjs 動態提供，靜態檔不應重複");
 
   for (const name of ["verilog-ams.syntax", "ucf.syntax", "sdc.syntax", "xdc.syntax", "upf.syntax", "verilog-filelist.syntax"]) {
     const content = readFileSync(join(PLUGIN_DIR, "grammars", name), "utf8");

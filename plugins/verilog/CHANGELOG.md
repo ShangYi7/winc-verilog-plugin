@@ -2,6 +2,9 @@
 
 ## 2026-12-30（開發中）
 
+- 修正重複補全模板並補齊 `auto` 波形模式 VaporView WCP 優先與回落內建：
+  - 從 `snippets/verilog.json` 移除與 `completion.mjs` 重複的 `assign_stmt`、`always_pos`、`always_star`，消除實機補全彈窗出現重複模板項目，經真實隔離 Winc 0.4.0 GUI 實測確認 `.v` 與 `.sv` 輸入 `ass` 皆以 `assign` 藍色預選首列、按 `Enter` 精準替換，且未儲存自訂變數即時彈出與接受正常。
+  - 於 `waveform-viewer-router.mjs` 與 `open-waveform.mjs` 新增 `probeWcpEndpoint` 與 `resolveWaveformViewer`，於 `auto` 模式下優先探測已設定且可用的 VaporView WCP v0 端點，不可用或載入失敗時自動回落至 Winc 內建 VCD 檢視器。
 - 強化未儲存文件自訂變數即時補全與 VaporView WCP v0 loopback 波形整合：
   - 於 `completion.mjs` 補齊逗號多筆 `parameter`/`localparam`、`function`/`task` 形式參數與 `for` 迴圈區域變數擷取，確保 `.v`/`.sv` 未儲存編輯中的自訂變數於 Ctags 未安裝時仍可依可見範圍優先補全並精準替換。
   - 於 `waveform-viewer-router.mjs`、`open-waveform.mjs` 與 `plugin.json` 新增 VaporView 官方 WCP v0 loopback（`127.0.0.1:<wcpPort>`，NUL 結尾 JSON `greeting` + `load`）支援，無需強行啟動 VS Code 即可直接載入波形。

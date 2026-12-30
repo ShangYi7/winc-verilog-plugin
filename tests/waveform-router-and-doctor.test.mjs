@@ -8,6 +8,7 @@ import {
   BUILTIN_VCD_MAX_BYTES,
   chooseWaveformViewer,
   launchExternalWaveformViewer,
+  resolveWaveformViewer,
   sendWcpLoad,
 } from "../plugins/verilog/waveform-viewer-router.mjs";
 import { buildDoctorPageNodes, runDoctor } from "../plugins/verilog/doctor.mjs";
@@ -102,6 +103,20 @@ test("VaporView WCP v0 loopback 協定交握與 load 命令端對端驗證", asy
   const failRes = await sendWcpLoad("C:/sim/tb.vcd", { host: "127.0.0.1", port, timeoutMs: 1500 });
   assert.equal(failRes.ok, false);
   assert.match(failRes.error, /無法連線 VaporView WCP/);
+
+  // 4. auto 模式：WCP 可用時優先選 VaporView，不可用時自動回落 Winc 內建檢視器
+  const autoPreferWcp = await resolveWaveformViewer("C:/sim/tb.vcd", { waveformViewer: "auto", wcpPort: 54322 }, {
+    probeWcp: async () => true,
+    stat: () => ({ size: 1024 }),
+  });
+  assert.equal(autoPreferWcp.mode, "wcp");
+  assert.equal(autoPreferWcp.port, 54322);
+
+  const autoFallbackBuiltin = await resolveWaveformViewer("C:/sim/tb.vcd", { waveformViewer: "auto", wcpPort: 54322 }, {
+    probeWcp: async () => false,
+    stat: () => ({ size: 1024 }),
+  });
+  assert.equal(autoFallbackBuiltin.mode, "builtin");
 });
 
 test("[真實環境] Doctor 檢查本機工具、WSL、includeDirs 與設定，且嚴格不修改任何 HDL 檔案", () => {

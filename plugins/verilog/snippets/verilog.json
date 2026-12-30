@@ -77,33 +77,6 @@
     ],
     "description": "generate for 硬體產生區塊"
   },
-  "Assign Statement Template": {
-    "prefix": "assign_stmt",
-    "body": "assign ${1:lhs} = ${2:rhs};$0",
-    "description": "連續賦值敘述模板"
-  },
-  "Always Posedge": {
-    "prefix": "always_pos",
-    "body": [
-      "always @(posedge ${1:clk} or negedge ${2:rst_n}) begin",
-      "  if (!${2:rst_n}) begin",
-      "    ${3:q} <= ${4:0};",
-      "  end else begin",
-      "    $0",
-      "  end",
-      "end"
-    ],
-    "description": "正緣時脈與低態重置 always 區塊"
-  },
-  "Always Combinational": {
-    "prefix": "always_star",
-    "body": [
-      "always @(*) begin",
-      "  $0",
-      "end"
-    ],
-    "description": "組合邏輯 always @(*) 區塊"
-  },
   "Module Template": {
     "prefix": "module_tpl",
     "body": [

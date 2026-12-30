@@ -18,7 +18,7 @@ import { buildInactiveHighlightPayloads, loadProjectMacros, parseConfiguredMacro
 import { openProjectSettings } from "./project-settings.mjs";
 import { findWaveform, parseVcd, readVcd } from "./waveform-data.mjs";
 import { applyView, captureView, RADICES, readView, saveView } from "./waveform-settings.mjs";
-import { chooseWaveformViewer, launchExternalWaveformViewer, sendWcpLoad } from "./waveform-viewer-router.mjs";
+import { chooseWaveformViewer, launchExternalWaveformViewer, resolveWaveformViewer, sendWcpLoad } from "./waveform-viewer-router.mjs";
 import { stimulusPage, timeAt, validFrame } from "./stimulus-page.mjs";
 import { adjustRange, drawFrame, MAX_VISIBLE, nearestEdge, ticksLabel, valueAt, visibleSignals, zoom } from "./waveform-view.mjs";
 
@@ -371,10 +371,18 @@ function renderDoctor(tab, activeFile = lastActiveFile) {
 
 async function openWaveformByMode(contextPath, forceMode) {
   const waveformPath = findWaveform(contextPath);
-  const decision = chooseWaveformViewer(waveformPath, pluginSettings, { forceMode });
+  const decision = await resolveWaveformViewer(waveformPath, pluginSettings, { forceMode });
   if (decision.mode === "wcp") {
     const res = await sendWcpLoad(waveformPath, { host: decision.host, port: decision.port });
-    if (!res.ok) throw new Error(res.error || "無法透過 WCP 載入波形。");
+    if (!res.ok) {
+      // auto 模式下若 WCP 傳送失敗且為本機 VCD，回落至內建檢視器
+      if (!forceMode && String(pluginSettings.waveformViewer || "auto").toLowerCase() === "auto" && /\.vcd$/i.test(waveformPath)) {
+        notify("winc/openFile", { path: waveformPath });
+        notify("winc/notify", { message: `VaporView WCP 載入失敗，已自動回落至內建波形檢視器（${res.error}）。`, kind: "warning" });
+        return;
+      }
+      throw new Error(res.error || "無法透過 WCP 載入波形。");
+    }
     notify("winc/notify", { message: decision.reason, kind: "info" });
   } else if (decision.mode === "external") {
     const res = launchExternalWaveformViewer(decision.command, waveformPath);
