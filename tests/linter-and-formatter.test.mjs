@@ -346,7 +346,7 @@ test("內建格式化保留註解、跳脫識別字和換行，重複執行結�
   const missing = (id) => ({ command: id, source: "missing", found: false });
   const result = formatVerilogSource(source, { formatter: "auto" }, { detector: missing, bundledPath: "", runner: () => assert.fail("內建格式化不應啟動任何工具") });
   assert.equal(result.formatter, "builtin");
-  assert.equal(result.text, "module demo (\r\n    input x,\n    output y\r\n  );\n  wire \\a(if) ;\n  assign y = x; // 保留空白\n  /* 圖示\n  +----+\n*/\r\nendmodule\r\n");
+  assert.equal(result.text, "module demo (\r\n    input  x,\n    output y\r\n  );\n  wire \\a(if) ;\n  assign y = x; // 保留空白\n  /* 圖示\n  +----+\n*/\r\nendmodule\r\n");
   assert.deepEqual(formatVerilogSource(result.text, { formatter: "builtin" }).edits, []);
   const macro = "`define STR(x) `\"x`\"\nmodule demo;\ninitial $display(`STR(\n  1));\nendmodule\n";
   assert.equal(formatVerilogSource(macro, { formatter: "builtin" }).text, macro);
@@ -615,11 +615,79 @@ test("連接埠分組不跨越原有換行、註解或欄寬，且不修補格�
   const output = source.replace("x, y,", "x,\n    y,").replace("clk, rst,", "clk,\n    rst,");
   const settings = { formatter: "verible-verilog-format" };
   const runner = () => ({ status: 0, stdout: output });
-  assert.equal(formatVerilogSource(source, settings, { runner }).text, output.replace("clk,\n    rst,", "clk, rst,"));
-  assert.equal(formatVerilogSource(source, { ...settings, formatterArguments: "--column_limit=12" }, { runner }).text, output);
+  const formatted = formatVerilogSource(source, settings, { runner }).text;
+  assert.match(formatted, /x,\n    y, \/\/ 保留註解位置/);
+  assert.match(formatted, /input  clk, rst,\n  output VGA_HS,\n  VGA_VS,/);
+  const limited = formatVerilogSource(source, { ...settings, formatterArguments: "--column_limit=12" }, { runner }).text;
+  assert.match(limited, /clk,\n    rst,/);
 
   const changed = output.replace("rst,", "duplicate_rst,");
-  assert.equal(formatVerilogSource(source, settings, { runner: () => ({ status: 0, stdout: changed }) }).text, changed);
+  assert.match(formatVerilogSource(source, settings, { runner: () => ({ status: 0, stdout: changed }) }).text, /clk,\n    duplicate_rst,/);
+});
+
+test("重算 reset 七行、宣告及具名連線的欄寬，範圍內仍保持冪等", () => {
+  const names = ["sum1", "c1", "sum2", "square2", "abc2", "square3", "cube3"];
+  const assignments = ["sum1    <= 0;", "c1    <= 0;", "sum2    <= 0;", "square2 <= 0;", "abc2 <= 0;", "square3 <= 0;", "cube3 <= 0;"];
+  const lines = [
+    "module top(input clk, reset);",
+    "  logic     [7:0] sum1, c1, sum2;",
+    "  logic [7:0]         square2, abc2, square3, cube3;",
+    "  wire    a   = 0;",
+    "  wire      longer = 0;",
+    "  always @(posedge clk) begin",
+    "    if (reset) begin",
+    ...assignments.map((line) => "      " + line),
+    "",
+    "      c1    = 0;",
+    "      sum1    = 0;",
+    "      // 分開兩個群組",
+    "      cube3     <= 1;",
+    "    end",
+    "  end",
+    "  child u_child (",
+    "    .a        (a),",
+    "    .longer  (longer)",
+    "  );",
+    "endmodule",
+    "module child(input a, longer);",
+    "endmodule",
+    "",
+  ];
+  const source = lines.join("\n");
+  const expected = names.map((name) => "      " + name.padEnd(7) + " <= 0;").join("\n");
+  const split = (_command, args, input) => {
+    if (args[0] === "-f") return { status: 0 };
+    return { status: 0, stdout: input };
+  };
+  for (const formatter of ["builtin", "verible-verilog-format", "verilog-format", "istyle"]) {
+    const result = formatVerilogSource(source, { formatter }, { runner: split });
+    assert.equal(result.ok, true, result.error);
+    assert.ok(result.text.includes(expected), formatter);
+    assert.match(result.text, /logic \[7:0\] sum1, c1, sum2;\n  logic \[7:0\] square2, abc2, square3, cube3;/);
+    assert.match(result.text, /wire a      = 0;\n  wire longer = 0;/);
+    assert.match(result.text, /\n\n      c1   = 0;\n      sum1 = 0;\n      \/\/ 分開兩個群組\n      cube3 <= 1;/);
+    assert.match(result.text, /\.a     \(a\),\n    \.longer\(longer\)/);
+    assert.equal(result.text.replace(/\s/g, ""), source.replace(/\s/g, ""));
+    assert.equal(formatVerilogSource(result.text, { formatter }, { runner: split }).text, result.text);
+  }
+  const scope = { ranges: [[8, 14]], runner: split };
+  const result = formatVerilogSource(source, { formatter: "verible-verilog-format" }, scope);
+  assert.equal(result.text, source.replace(assignments.map((line) => "      " + line).join("\n"), expected));
+
+  const dir = mkdtempSync(join(tmpdir(), "winc-align-rows-"));
+  try {
+    const path = join(dir, "rows.sv");
+    const options = { detector: () => ({ found: false }), filePath: path };
+    const real = formatVerilogSource(source, {}, options);
+    assert.equal(real.ok, true, real.error);
+    assert.ok(real.text.includes(expected));
+    assert.equal(formatVerilogSource(real.text, {}, options).text, real.text);
+    writeFileSync(path, real.text);
+    const compile = spawnSync("iverilog", ["-g2012", "-tnull", path], { encoding: "utf8" });
+    assert.equal(compile.status, 0, compile.stderr || compile.error?.message);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 test("真實 Verible 保留向量與純量連接埠分組，選取和 Git 模式只改目標行", {

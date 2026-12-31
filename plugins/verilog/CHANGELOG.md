@@ -2,6 +2,11 @@
 
 ## 2026-12-31（開發中）
 
+- 重新計算連續簡單賦值、宣告和具名連線的欄寬，移除格式化器留下的不一致填補空白。空白行、註解或其他敘述會結束該組。加入 reset 七行測試，驗證範圍、重複格式化及 Icarus 編譯。
+- 修改檔案
+  - `plugins/verilog/builtin-formatter.mjs`、`plugins/verilog/formatter.mjs`、`plugins/verilog/formatter-scope.mjs`、`tests/linter-and-formatter.test.mjs`
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/CHANGELOG.md`
+
 - 保留同一連接埠宣告原本同列的名稱，例如 `input [3:0] x, y,` 與 `input clk, rst,`。格式化後先比對標頭語元，再將符合條件的名稱間換行換回空格。遇到註解或超過欄寬時保留格式化器的換行。
 - 修改檔案
   - `plugins/verilog/formatter.mjs`、`plugins/verilog/formatter-ports.mjs`、`plugins/verilog/plugin.json`、`tests/linter-and-formatter.test.mjs`

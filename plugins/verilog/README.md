@@ -31,6 +31,8 @@ The manifest version is `0.14.0`. The published ZIP with the same version number
 
 ## Settings
 
+Formatting recalculates alignment for consecutive simple assignments, declarations, and named connections at the same indentation. Blank lines, comments, and other statements separate groups. The extra alignment skips strings, macros, overlong groups, and lines outside the requested range.
+
 | Setting | Default and behavior |
 | --- | --- |
 | `defines`, `preprocessorHighlight` | No additional macros. Inactive regions are dimmed by default. Use values such as `DEBUG, WIDTH=8`. |

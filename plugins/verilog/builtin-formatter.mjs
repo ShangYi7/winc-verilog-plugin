@@ -165,8 +165,109 @@ export function trimVerilogLineEnds(source, ranges) {
 
 const ASSIGNMENT_TARGET = "[A-Za-z_][\\w$]*";
 const SIMPLE_ASSIGNMENT = new RegExp(
-  `^(${ASSIGNMENT_TARGET}|\\{[ ]*${ASSIGNMENT_TARGET}(?:[ ]*,[ ]*${ASSIGNMENT_TARGET})*[ ]*\\})[ ]*(<=|=(?!=))[ ]*(.+;)$`,
+  `^(${ASSIGNMENT_TARGET}|\\{[ \t]*${ASSIGNMENT_TARGET}(?:[ \t]*,[ \t]*${ASSIGNMENT_TARGET})*[ \t]*\\})[ \t]*(<=|=(?!=))[ \t]*(.+;)$`,
 );
+
+const DECLARATION = /^(input|output|inout|ref|wire|tri|reg|logic|bit|byte|shortint|int|longint|integer|time|parameter|localparam)\b[ \t]+((?:(?:wire|tri|reg|logic|bit|byte|shortint|int|longint|integer|time|signed|unsigned)[ \t]+)*)((?:\[[^\[\]\r\n]+\][ \t]*)*)([A-Za-z_][\w$]*)([ \t]*(?:=[ \t]*[^;]+;|(?:,[ \t]*[A-Za-z_][\w$]*)*[ \t]*[,;]?))$/;
+const NAMED_PORT = /^(\.[A-Za-z_][\w$]*)[ \t]*(\(.*\)[ \t]*,?)$/;
+const ROW_BRACKETS = new Map([["(", ")"], ["[", "]"], ["{", "}"]]);
+
+/** 用已辨識的語元確認括號成對，避免把跨行運算式或多項連接誤認成一列。 */
+function delimiterDepth(tokens) {
+  const stack = [];
+  for (const { text } of tokens) {
+    if (ROW_BRACKETS.has(text)) stack.push(ROW_BRACKETS.get(text));
+    else if ([")", "]", "}"].includes(text) && stack.pop() !== text) return -1;
+  }
+  return stack.length;
+}
+
+function alignmentRow(line, tokens, inParens) {
+  if (!tokens.length || tokens.some(({ kind }) => ["comment", "string", "escaped"].includes(kind)) || delimiterDepth(tokens) !== 0) return null;
+  const assignment = !inParens && /^(?:(assign)[ \t]+)?(.+)$/.exec(line);
+  const statement = assignment && SIMPLE_ASSIGNMENT.exec(assignment[2]);
+  if (statement && tokens.filter(({ text }) => text === ";").length === 1 && !/^=|^\s*;/.test(statement[3])) {
+    const prefix = assignment[1] ? "assign " : "";
+    return { type: assignment[1] ? "continuous" : "assignment", head: prefix + statement[1], tail: `${statement[2]} ${statement[3]}` };
+  }
+  const decl = DECLARATION.exec(line);
+  if (decl && (inParens ? /[,\w$]$/.test(line) : line.endsWith(";"))) {
+    const head = [decl[1], decl[2]?.trim().replace(/[ \t]+/g, " ")].filter(Boolean).join(" ");
+    const dimensions = decl[3].trim();
+    const initializer = /^[ \t]*=[ \t]*(\S.*;)$/.exec(decl[5]);
+    if (initializer) return { type: "initialized", head, dimensions, name: decl[4], tail: "= " + initializer[1] };
+    return { type: "declaration", head, dimensions, tail: decl[4] + decl[5] };
+  }
+  const port = inParens && NAMED_PORT.exec(line);
+  if (port && tokens.filter(({ text }) => text === ".").length === 1) {
+    return { type: "port", head: port[1], tail: port[2] };
+  }
+  return null;
+}
+
+/** 對相同縮排的連續簡單列表重新算欄寬，既有空白不作為欄位寬度。 */
+export function alignVerilogRows(source, { ranges, columnLimit = 100, tabSize = 4 } = {}) {
+  const lines = source.split(/(\r\n|\n|\r)/);
+  let mode = "code";
+  let protectedRegion = false;
+  let macroContinuation = false;
+  let macroDepth = 0;
+  let parens = 0;
+  let group = [];
+  const flush = () => {
+    if (!group.length) return;
+    const type = group[0].row.type;
+    const headWidth = group.reduce((width, { row }) => Math.max(width, row.head.length), 0);
+    const dimensionWidth = group.reduce((width, { row }) => Math.max(width, row.dimensions?.length ?? 0), 0);
+    const nameWidth = group.reduce((width, { row }) => Math.max(width, row.name?.length ?? 0), 0);
+    const aligned = group.map(({ indent, row }) => {
+      const dimensions = dimensionWidth ? " " + row.dimensions.padEnd(dimensionWidth) : "";
+      const gap = type === "port" ? "" : " ";
+      const name = nameWidth ? row.name.padEnd(nameWidth) + " " : "";
+      return indent + row.head.padEnd(headWidth) + dimensions + gap + name + row.tail;
+    });
+    if (aligned.every((line, index) => {
+      if (line.replaceAll("\t", " ".repeat(tabSize)).length > columnLimit) return false;
+      const tokens = spacingTokens(line);
+      return tokens?.length === group[index].tokens.length &&
+        tokens.every((token, i) => token.text === group[index].tokens[i].text && token.kind === group[index].tokens[i].kind);
+    })) {
+      group.forEach(({ index }, i) => { lines[index] = aligned[i]; });
+    }
+    group = [];
+  };
+
+  for (let index = 0; index < lines.length; index += 2) {
+    const line = lines[index];
+    const indent = /^[ \t]*/.exec(line)[0];
+    const body = line.slice(indent.length).trimEnd();
+    const lexed = lexLine(line, mode);
+    const protect = /^\s*`pragma\s+protect\b(.*)/.exec(lexed.codeOnly);
+    if (protect) protectedRegion = !/\bend_protected\b/.test(protect[1]);
+    const nextContinuation = /\\[ \t\u3000]*$/.test(line);
+    const macro = /`[A-Za-z_][\w$]*[ \t]*\(/.exec(lexed.codeOnly);
+    const inMacro = macroDepth > 0;
+    if (inMacro || macro) {
+      // 巨集可能把引數轉成字串，所以排除從呼叫開始到括號閉合的各行。
+      const code = inMacro ? lexed.codeOnly : lexed.codeOnly.slice(macro.index);
+      macroDepth = Math.max(0, macroDepth + (code.match(/\(/g)?.length ?? 0) - (code.match(/\)/g)?.length ?? 0));
+    }
+    const allowed = !ranges || ranges.some(([start, end]) => index / 2 + 1 >= start && index / 2 + 1 <= end);
+    const safe = allowed && !protectedRegion && !macroContinuation && !nextContinuation && !inMacro && !macroDepth &&
+      mode === "code" && lexed.mode === "code" && !lexed.codeOnly.includes("`");
+    const tokens = safe && spacingTokens(body);
+    const row = tokens && alignmentRow(body, tokens, parens > 0);
+    if (!row || group[0]?.indent !== indent || group[0]?.row.type !== row.type) flush();
+    if (row) group.push({ index, indent, row, tokens });
+    if (!protectedRegion && !macroContinuation && !inMacro && !lexed.codeOnly.includes("`")) {
+      parens = Math.max(0, parens + (lexed.codeOnly.match(/\(/g)?.length ?? 0) - (lexed.codeOnly.match(/\)/g)?.length ?? 0));
+    }
+    mode = lexed.mode;
+    macroContinuation = nextContinuation;
+  }
+  flush();
+  return lines.join("");
+}
 
 /** 僅辨識括號完整的條件和單一賦值，避免把巢狀 if 或區塊誤當成表格列。 */
 function assignmentBranch(line) {

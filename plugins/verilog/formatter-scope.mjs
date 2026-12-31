@@ -57,6 +57,40 @@ function lineRecords(text) {
   return text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [];
 }
 
+/** 工具可能在目標行插入換行，將原範圍換算成後處理使用的輸出行號。 */
+export function formattedLineRanges(before, after, ranges) {
+  if (!ranges) return undefined;
+  const original = lineRecords(before);
+  const result = lineRecords(after);
+  if (original.length === result.length) return ranges;
+  let changes;
+  try {
+    changes = diffLines(original, result);
+  } catch {
+    return []; // 校對範圍超限時，最終編輯驗證仍會拒絕跨區修改。
+  }
+  const mapped = [];
+  let cursor = 0;
+  let offset = 0;
+  const unchanged = (end) => {
+    for (const [first, last] of ranges) {
+      const from = Math.max(first, cursor + 1);
+      const to = Math.min(last, end);
+      if (from <= to) mapped.push([from + offset, to + offset]);
+    }
+  };
+  for (const { start, end, nextStart, nextEnd } of changes) {
+    unchanged(start);
+    const selected = ranges.some(([first, last]) =>
+      start === end ? start >= first - 1 && start <= last : start + 1 >= first && end <= last);
+    if (selected && nextStart < nextEnd) mapped.push([nextStart + 1, nextEnd]);
+    cursor = end;
+    offset = nextEnd - end;
+  }
+  unchanged(original.length);
+  return mapped;
+}
+
 /** 轉換 Winc 的半開選取區間，最後一行若只碰到欄首則不選取。 */
 export function selectedLines(range) {
   if (!range) return undefined;

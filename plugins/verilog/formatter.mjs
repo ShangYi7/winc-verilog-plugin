@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { parseSafeArgs } from "./linter.mjs";
 import { resolveBestFormatter } from "./auto-detect.mjs";
-import { alignVerilogConditionalAssignments, formatVerilogBuiltin, trimVerilogLineEnds } from "./builtin-formatter.mjs";
+import { alignVerilogConditionalAssignments, alignVerilogRows, formatVerilogBuiltin, trimVerilogLineEnds } from "./builtin-formatter.mjs";
 import { t } from "./i18n.mjs";
-import { scopedFormatEdits } from "./formatter-scope.mjs";
+import { formattedLineRanges, scopedFormatEdits } from "./formatter-scope.mjs";
 import { preserveGroupedPorts } from "./formatter-ports.mjs";
 import { veribleStyleArguments } from "./formatter-style.mjs";
 
@@ -85,8 +85,10 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
     const tabSize = Math.max(1, Math.min(16, Math.trunc(Number(options.editor?.tabSize)) || 4));
     const grouped = preserveGroupedPorts(text, output, { ranges, columnLimit, tabSize });
     const cleaned = keepLineEndings(text, trimVerilogLineEnds(grouped, ranges), ranges);
+    const outputRanges = formattedLineRanges(text, cleaned, ranges);
+    const aligned = alignVerilogRows(cleaned, { ranges: outputRanges, columnLimit, tabSize });
     const formatted = effective.alignConditionalAssignments !== false
-      ? alignVerilogConditionalAssignments(cleaned, { ranges, columnLimit, tabSize }) : cleaned;
+      ? alignVerilogConditionalAssignments(aligned, { ranges: outputRanges, columnLimit, tabSize }) : aligned;
     try {
       const scope = ranges ?? [[1, text.split(/\r\n|\r|\n/).length]];
       const edits = scopedFormatEdits(text, formatted, scope);
