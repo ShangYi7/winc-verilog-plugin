@@ -17,7 +17,7 @@
 3. 開啟工作區，再開啟 `.v` 或 `.sv` 檔。基本補全和內建格式化不需要額外的 HDL 工具。Windows x64 隨附 Verible 格式化和單檔語法檢查。
 4. 更新若涉及權限變更，請先在 Winc 移除原本的開發外掛，再選同一資料夾重新加入並核准權限。這個分支較舊的安裝可能會要求核准主行程、隨附 Verible 與 Git 唯讀指令。
 
-Winc 0.4.0 可手動安裝 ZIP。社群程式碼外掛需要比 0.4.0 更新的 Winc，才會顯示於目錄。 [發佈 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) · [跨平台執行封裝](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
+Winc 0.4.0 可手動安裝 ZIP。社群程式碼外掛需要比 0.4.0 更新的 Winc，才會顯示於目錄。 [發佈 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) · [跨平台執行封裝](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.1)
 
 ## 使用方式
 

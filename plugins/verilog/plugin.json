@@ -183,34 +183,34 @@
     "platforms": ["linux", "macos", "windows"],
     "binaries": {
       "linux-arm64": {
-        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-linux-arm64.zip",
-        "sha256": "ced831bedd7cc0e6ff8cdbd6bd62e96131bde84db456436b05f2022ece09d71d",
-        "size": 44474581
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.1/verilog-linux-arm64.zip",
+        "sha256": "360d5c5b501f9f11d994b3264deab31856469875d8060d8cae1336cfe87666d4",
+        "size": 44474967
       },
       "linux-x64": {
-        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-linux-x64.zip",
-        "sha256": "fc2ab50f3bbcc7e149130c429b83750c7f27f89531eb4fd2e259cdae45b3b243",
-        "size": 44789190
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.1/verilog-linux-x64.zip",
+        "sha256": "047fe21641cdef3e8bd765e81ca1297d8484538b90b48a37b940d048701fdcaf",
+        "size": 44789576
       },
       "macos-arm64": {
-        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-macos-arm64.zip",
-        "sha256": "d5b21fd92791f8ca471b150d28300583f9ac9829c4e7c90b038c3ce397994878",
-        "size": 39522150
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.1/verilog-macos-arm64.zip",
+        "sha256": "3ee05d7ee2502d3a22e76104bbec48c6043e6453ac755abe022d07ce63f62144",
+        "size": 39522536
       },
       "macos-x64": {
-        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-macos-x64.zip",
-        "sha256": "cdc24e8110679998d44c0be215d459edb287c25222c1f216508ffd5297746582",
-        "size": 40857283
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.1/verilog-macos-x64.zip",
+        "sha256": "05a92f372a635e7c01b3d792eca97046698f04a8147811904669cb5c5e63520f",
+        "size": 40857669
       },
       "windows-arm64": {
-        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-windows-arm64.zip",
-        "sha256": "602b224ef0a47f8c0434efd5a37552360742149062d45220eba603aa4ccd9b10",
-        "size": 30027901
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.1/verilog-windows-arm64.zip",
+        "sha256": "09355357c44e5ab9d90953bb165d6c8fa01c6e7b05ac3e4397ec08f2452e2a56",
+        "size": 30028290
       },
       "windows-x64": {
-        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-windows-x64.zip",
-        "sha256": "b440d5541e3c710d2b007bd4d9cdd23986024f279f252cd4f149e2072417f0ee",
-        "size": 35338353
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.1/verilog-windows-x64.zip",
+        "sha256": "19d7122166f635ae86246e9c2fb471aa12c422a46231f47dfe7ff2133d5d1460",
+        "size": 35338742
       }
     },
     "documents": [

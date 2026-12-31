@@ -17,7 +17,7 @@ Edit Verilog and SystemVerilog in Winc, check unsaved code, run testbenches, and
 3. Open a workspace and a `.v` or `.sv` file. Completion and built-in formatting require no additional HDL tools. Windows x64 includes Verible for formatting and single-file syntax checks.
 4. When upgrading from the older development plugin, remove it, add the same directory again, and approve the updated runtime, bundled tools and read-only Git commands.
 
-Winc 0.4.0 can install the ZIP manually. Community code plugins require a later Winc version to appear in the catalog. [Release ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) · [Runtime archives](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
+Winc 0.4.0 can install the ZIP manually. Community code plugins require a later Winc version to appear in the catalog. [Release ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) · [Runtime archives](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.1)
 
 ## Using the plugin
 

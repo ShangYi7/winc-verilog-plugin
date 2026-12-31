@@ -4,6 +4,7 @@
 
 - 從乾淨的原始碼資料夾載入時可直接啟動。Windows 和 Unix 啟動腳本優先使用 Winc 已解開的 Node.js 封裝，開發資料夾則使用 PATH 上的 Node.js。既有的 Verible 和測試平台入口維持原有的路徑規則。
 - 外掛原創程式碼改採 MIT 授權，保留 Verible 和其他第三方的授權與聲明。重新加入已載入的開發外掛可核准新的啟動權限。
+- 重新建置並下載六個平台的執行封裝，核對 SHA-256、檔案大小及 MIT、Node.js 與隨附 Verible 的授權檔。
 - 修改檔案
   - `LICENSE`、`README.md`、`README.zh-Hant.md`、`README.zh-CN.md`
   - `plugins/verilog/LICENSE`、`plugins/verilog/plugin.json`、`plugins/verilog/start-verilog.cmd`、`plugins/verilog/start-verilog.sh`
