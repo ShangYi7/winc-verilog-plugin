@@ -1,4 +1,8 @@
 {
+  "setting.liveLint.title": "打字時檢查",
+  "setting.liveLint.desc": "輸入暫停後檢查未儲存的 Verilog／SystemVerilog。",
+  "setting.liveLint.delay": "打字檢查延遲（毫秒）",
+  "setting.liveLint.delayDesc": "可使用 200 到 5000 毫秒。",
   "plugin.description": "Verilog、SystemVerilog、VHDL、Verilog-AMS 與約束檔語法高亮、自動補全、程式碼模板、前處理器非作用區域淡化、Ctags 導覽、多 Linter/Formatter、LSP、波形檢視、模擬與環境診斷。",
   "page.waveform": "Verilog 波形",
   "page.stimulus": "Verilog 模擬刺激",

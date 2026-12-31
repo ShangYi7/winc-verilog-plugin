@@ -28,6 +28,10 @@
     },
     {
       "kind": "process",
+      "command": "${plugin:dir}/vendor/verible/verible-verilog-syntax.exe"
+    },
+    {
+      "kind": "process",
       "command": "git",
       "args": ["rev-parse"]
     },
@@ -171,6 +175,7 @@
       "ctags.mjs",
       "ctags-lsp.mjs",
       "linter.mjs",
+      "live-lint.mjs",
       "formatter.mjs",
       "formatter-scope.mjs",
       "formatter-style.mjs",
@@ -179,6 +184,7 @@
       "vendor/verible/LICENSE-re2",
       "vendor/verible/NOTICE.md",
       "vendor/verible/verible-verilog-format.exe",
+      "vendor/verible/verible-verilog-syntax.exe",
       "builtin-formatter.mjs",
       "auto-detect.mjs",
       "snippets/verilog.json",
@@ -253,6 +259,21 @@
           "%setting.linter.slang%",
           "%setting.linter.verible%"
         ]
+      },
+      {
+        "key": "lintWhileTyping",
+        "title": "%setting.liveLint.title%",
+        "description": "%setting.liveLint.desc%",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "liveLintDelay",
+        "title": "%setting.liveLint.delay%",
+        "description": "%setting.liveLint.delayDesc%",
+        "type": "number",
+        "integer": true,
+        "default": 600
       },
       {
         "key": "lintOnOpen",

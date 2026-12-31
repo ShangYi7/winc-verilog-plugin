@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { decodeToolOutput } from "./diagnostics.mjs";
 import { parseConfiguredMacros } from "./preprocessor.mjs";
 import { loadProject } from "./project-settings.mjs";
@@ -11,6 +12,8 @@ import { t } from "./i18n.mjs";
 const UNSAFE_ARG_RE = /[;&|`$\r\n\0<>]/;
 const BATCH_PATH = /^[\p{L}\p{M}\p{N} ._:\\/,+@=()\-]+$/u;
 const BATCH_ARG = /^[\p{L}\p{M}\p{N} ._:\\/,+@=\-]*$/u;
+const syntaxBinary = fileURLToPath(new URL("./vendor/verible/verible-verilog-syntax.exe", import.meta.url));
+const sourceKey = (path) => process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
 
 /** 執行 Windows 批次啟動器。批次檔可能再次展開參數，所以可傳遞的字元須比原生命令更保守。 */
 function launchWindowsBatch(command, args, cwd, spawnOptions) {
@@ -244,7 +247,7 @@ export function parseLinterOutput(linter, output, defaultFile, cwd = dirname(def
 
     if (linter === "iverilog") {
       // 格式：file.v:12: syntax error / file.v:12: error: ... / file.v:12: warning: ...
-      const m = /^(.+?\.(?:v|sv|vh|svh|vl|svp|vams|va)):(\d+)(?::(\d+))?:\s*(.+)$/i.exec(line);
+      const m = /^(.+?\.(?:v|sv|vh|svh|vl|svp|vams|va|verilog)):(\d+)(?::(\d+))?:\s*(.+)$/i.exec(line);
       if (!m) continue;
       const [, f, ln, col, msg] = m;
       if (msg.startsWith(":")) continue;
@@ -332,6 +335,81 @@ export function groupDiagnosticsForWinc(entries, targetFile, revision) {
   });
 }
 
+/** 將一般來源清單展開成真實路徑，才能把其中的磁碟原稿換成未儲存版本。 */
+function liveSources(filePath, ctx, args, linter, workspaceRoot) {
+  const fileDir = dirname(filePath);
+  const sources = new Map();
+  const addSource = (path) => sources.set(sourceKey(path), path);
+  for (const source of ctx.projectSources) addSource(source);
+  const lists = [];
+  const lintFlags = [];
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i];
+    if (["-f", "-F", "-c"].includes(flag) && args[i + 1] && !args[i + 1].startsWith("-")) {
+      lists.push({ path: resolve(fileDir, args[++i]), relativeToList: flag === "-F" });
+    } else if (flag === "-D" && /^\w[\w=+'-]*$/.test(args[i + 1] ?? "")) {
+      ctx.defines.push(args[++i]);
+    } else if (/^-D\w[\w=+'-]*$/.test(flag)) {
+      ctx.defines.push(flag.slice(2));
+    } else if (flag === "-I" && args[i + 1] && !args[i + 1].startsWith("-")) {
+      ctx.includeDirs.push(resolve(fileDir, args[++i]));
+    } else if (/^-I[^-].*$/.test(flag)) {
+      ctx.includeDirs.push(resolve(fileDir, flag.slice(2)));
+    } else if (["iverilog", "verilator", "slang"].includes(linter) && /^-W[\w-]+$/.test(flag)) {
+      lintFlags.push(flag);
+    } else if (linter === "verilator" && ["--timing", "--no-timing"].includes(flag)) {
+      lintFlags.push(flag);
+    } else {
+      // 只處理可轉換的參數，以免重複編譯原稿或在打字時產生工具輸出檔。
+      throw new Error(t("tool.live_lint_args"));
+    }
+  }
+  if (!lists.length && !sources.size && linter === "iverilog") {
+    const list = [join(fileDir, "iverilog.f"), workspaceRoot && join(workspaceRoot, "iverilog.f")].find((path) => path && existsSync(path));
+    if (list) lists.push({ path: list, relativeToList: true });
+  }
+  for (const { path, relativeToList } of lists) {
+    const base = relativeToList ? dirname(path) : fileDir;
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile() || statSync(path).size > 128 * 1024) {
+      throw new Error(t("tool.live_lint_filelist"));
+    }
+    for (const raw of readFileSync(path, "utf8").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || /^(?:#|\/\/)/.test(line)) continue;
+      const source = line.replace(/^"(.*)"$/, "$1");
+      if (/^[^+\-][^"$%*?]*\.(?:sv|v|vl|svp|svh|vh|verilog)$/i.test(source)) {
+        addSource(resolve(base, source));
+      } else if (line.startsWith("+incdir+") && !/[$%]/.test(line)) {
+        ctx.includeDirs.push(...line.slice(8).split("+").filter(Boolean).map((part) => resolve(base, part)));
+      } else if (/^\+define\+\w[\w=+'-]*$/.test(line)) {
+        ctx.defines.push(...line.slice(8).split("+"));
+      } else {
+        throw new Error(t("tool.live_lint_filelist"));
+      }
+    }
+  }
+  // 保留原本在來源清單中的位置，因為巨集和套件可能依賴載入順序。
+  if (!sources.has(sourceKey(filePath))) addSource(filePath);
+  return { sources: [...sources.values()], lintFlags };
+}
+
+/** 隨附工具只做單檔語法檢查，直接從標準輸入讀取，避免建立磁碟副本。 */
+function runBundledSyntax(filePath, options) {
+  const result = spawnSync(syntaxBinary, ["--error_limit=20", "-"], {
+    input: options.text, windowsHide: true, timeout: 5000, maxBuffer: 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  const rawOutput = [decodeToolOutput(result.stdout), decodeToolOutput(result.stderr)].join("\n");
+  const entries = [];
+  for (const line of rawOutput.split(/\r?\n/)) {
+    const match = /^-:(\d+):(\d+)(?:-\d+)?:\s*(.*)$/.exec(line);
+    if (match && !/unexpected EOF/i.test(match[3])) {
+      entries.push(makeDiag(filePath, match[1], match[2], "error", match[3]));
+    }
+  }
+  return { ok: true, linter: "verible-syntax", files: groupDiagnosticsForWinc(entries, filePath, options.revision), rawOutput, tempCleaned: true };
+}
+
 /**
  * 對單一檔案執行指定 Linter 並回傳 Winc 診斷載荷。
  * @param {string} filePath 檔案絕對路徑
@@ -342,12 +420,22 @@ export function groupDiagnosticsForWinc(entries, targetFile, revision) {
 export function runLinter(filePath, settings = {}, options = {}) {
   const selected = resolveBestLinter(settings, options);
   const linter = selected.id;
+  const live = typeof options.text === "string";
+  if (live && !selected.found && !options.runner && selected.autoSelected &&
+      process.platform === "win32" && process.arch === "x64" && existsSync(syntaxBinary)) {
+    try {
+      return runBundledSyntax(filePath, options);
+    } catch {
+      return { ok: false, missing: true, linter, files: [] };
+    }
+  }
   if (selected.wslRequested && !selected.inWsl) {
     return { ok: false, linter, files: [], rawOutput: "", error: t("tool.wsl_missing", { linter }), tempCleaned: true };
   }
   if (linter === "none") {
     return {
       ok: true,
+      missing: selected.source === "missing",
       linter: "none",
       files: groupDiagnosticsForWinc([], filePath, options.revision),
       rawOutput: "",
@@ -355,7 +443,7 @@ export function runLinter(filePath, settings = {}, options = {}) {
     };
   }
   if (!selected.found && !options.runner) {
-    return { ok: false, linter, files: [], rawOutput: "", error: t("tool.lint_error", { command: selected.command, detail: t("simulation.tool_missing") }), tempCleaned: true };
+    return { ok: false, missing: true, linter, files: [], rawOutput: "", error: t("tool.lint_error", { command: selected.command, detail: t("simulation.tool_missing") }), tempCleaned: true };
   }
 
   let extraArgs;
@@ -366,22 +454,34 @@ export function runLinter(filePath, settings = {}, options = {}) {
   }
 
   const ctx = resolveLintContext(filePath, settings, options.workspaceRoot || "");
-  const needsTemp = linter === "xvlog" || linter === "modelsim";
+  const needsTemp = live || linter === "xvlog" || linter === "modelsim";
   const tempDir = needsTemp ? mkdtempSync(join(tmpdir(), `winc-${linter}-`)) : undefined;
   let tempCleaned = !needsTemp;
 
   try {
     const spawnOptions = {
-      timeout: 20000,
+      timeout: live ? 5000 : 20000,
       maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
       shell: false,
     };
-    const execFn = options.runner || ((cmd, args, cwd) => process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd)
-      ? launchWindowsBatch(cmd, args, cwd, spawnOptions)
-      : spawnSync(cmd, args, { ...spawnOptions, cwd }));
+    const deadline = Date.now() + spawnOptions.timeout;
+    const execFn = options.runner || ((cmd, args, cwd) => {
+      const timeout = live ? deadline - Date.now() : spawnOptions.timeout;
+      if (timeout <= 0) return { error: new Error(t("tool.live_lint_timeout")) };
+      const invocation = { ...spawnOptions, timeout };
+      return process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd)
+        ? launchWindowsBatch(cmd, args, cwd, invocation)
+        : spawnSync(cmd, args, { ...invocation, cwd });
+    });
     let source = filePath;
     let includeDirs = ctx.includeDirs;
+    let liveContext;
+    if (live) {
+      liveContext = liveSources(filePath, ctx, extraArgs, linter, options.workspaceRoot);
+      source = join(tempDir, basename(filePath));
+      writeFileSync(source, options.text, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    }
     const wslArgs = selected.wslDistro ? ["--distribution", selected.wslDistro] : [];
     const hostPaths = new Map();
     if (selected.inWsl) {
@@ -393,12 +493,18 @@ export function runLinter(filePath, settings = {}, options = {}) {
         hostPaths.set(converted, path);
         return converted;
       };
-      source = linuxPath(filePath);
+      source = linuxPath(source);
       includeDirs = includeDirs.map(linuxPath);
     }
-    const spec = buildLinterCommand(linter, source, { includeDirs, defines: ctx.defines, extraArgs, tempDir });
+    const spec = buildLinterCommand(linter, source, { includeDirs, defines: ctx.defines, extraArgs: liveContext?.lintFlags ?? extraArgs, tempDir });
+    if (live && linter !== "verible") {
+      spec.args.splice(-1, 1, ...liveContext.sources.map((path) => sourceKey(path) === sourceKey(filePath)
+        ? source : selected.inWsl ? linuxPath(path) : path));
+    }
     const command = options.runner && !options.detector && !settings.linterPath ? spec.command : (selected.command || spec.command);
-    const hostCwd = selected.inWsl ? dirname(filePath) : spec.cwd;
+    // 商用工具可能寫入工作資料。來源、標頭與清單已轉為絕對路徑，行程可留在暫存目錄。
+    const useOriginalDirectory = selected.inWsl || (live && linter !== "modelsim" && linter !== "xvlog");
+    const hostCwd = useOriginalDirectory ? dirname(filePath) : spec.cwd;
     const res = selected.inWsl
       ? execFn("wsl", [...wslArgs, "--exec", selected.command, ...spec.args], hostCwd)
       : execFn(command, spec.args, hostCwd);
@@ -414,7 +520,13 @@ export function runLinter(filePath, settings = {}, options = {}) {
     }
     let combined = `${decodeToolOutput(res.stdout)}\n${decodeToolOutput(res.stderr)}`.trim();
     for (const [linux, host] of hostPaths) combined = combined.replaceAll(linux, host);
-    const parsed = parseLinterOutput(linter, combined, filePath, hostCwd);
+    let parsed = parseLinterOutput(linter, combined, filePath, hostCwd);
+    if (live) {
+      const temporaryPath = join(tempDir, basename(filePath));
+      // 只發布正在編輯的檔案，避免蓋掉標頭檔或其他開啟文件自己的診斷。
+      parsed = parsed.filter(({ path }) => sourceKey(path) === sourceKey(temporaryPath))
+        .map(({ item }) => ({ path: filePath, item: { ...item, message: item.message.replaceAll(temporaryPath, filePath) } }));
+    }
     return {
       ok: true,
       linter,

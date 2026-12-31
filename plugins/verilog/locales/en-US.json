@@ -1,4 +1,8 @@
 {
+  "setting.liveLint.title": "Lint while typing",
+  "setting.liveLint.desc": "Check unsaved Verilog or SystemVerilog after a typing pause.",
+  "setting.liveLint.delay": "Typing delay (ms)",
+  "setting.liveLint.delayDesc": "Use a delay between 200 and 5000 milliseconds.",
   "plugin.description": "Verilog, SystemVerilog, VHDL, Verilog-AMS, and HDL constraints highlighting, completion, templates, preprocessor dimming, Ctags, linters, formatters, LSP, waveform viewer, testbench runner, and Doctor.",
   "page.waveform": "Verilog Waveform",
   "page.stimulus": "Verilog Stimulus",

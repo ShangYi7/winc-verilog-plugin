@@ -1,4 +1,8 @@
 {
+  "setting.liveLint.title": "输入时检查",
+  "setting.liveLint.desc": "输入暂停后检查未保存的 Verilog／SystemVerilog。",
+  "setting.liveLint.delay": "输入检查延迟（毫秒）",
+  "setting.liveLint.delayDesc": "可使用 200 到 5000 毫秒。",
   "plugin.description": "Verilog、SystemVerilog、VHDL、Verilog-AMS 与约束文件语法高亮、自动补全、代码模板、预处理器非作用区域淡化、Ctags 导航、多 Linter/Formatter、LSP、波形查看、仿真与环境诊断。",
   "page.waveform": "Verilog 波形",
   "page.stimulus": "Verilog 仿真激励",

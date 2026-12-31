@@ -15,8 +15,101 @@ import { buildFullDocumentEdits, formatVerilogSource } from "../plugins/verilog/
 import { setLocale } from "../plugins/verilog/i18n.mjs";
 import { detectTool } from "../plugins/verilog/auto-detect.mjs";
 import { gitChangedLineRanges, selectedLines } from "../plugins/verilog/formatter-scope.mjs";
+import { createLiveLint } from "../plugins/verilog/live-lint.mjs";
+import { setTimeout as wait } from "node:timers/promises";
 
 setLocale("en-US");
+
+test("未儲存的 Icarus 內容取代清單內的原稿，含相對路徑、標頭與原始行號", () => {
+  const root = mkdtempSync(join(tmpdir(), "winc-live project-"));
+  try {
+    const inc = join(root, "inc");
+    mkdirSync(inc);
+    writeFileSync(join(inc, "defs.vh"), "`define VALUE 1\n");
+    const file = join(root, "main.sv");
+    const disk = "module main; endmodule\n";
+    writeFileSync(file, disk);
+    writeFileSync(join(root, "dep.sv"), "module dep; endmodule\n");
+    writeFileSync(join(root, "iverilog.f"), "+incdir+inc\nmain.sv\ndep.sv\n");
+    const buffer = '`include "defs.vh"\nmodule main;\ndep dut();\nwire x = `VALUE;\nendmodule\n';
+    const options = { workspaceRoot: root, revision: 7 };
+    const valid = runLinter(file, { linter: "iverilog" }, { ...options, text: buffer });
+    assert.equal(valid.ok, true, valid.error);
+    assert.equal(valid.rawOutput, "");
+    const broken = runLinter(file, { linter: "iverilog" }, { ...options, text: buffer.replace("`VALUE;", ";") });
+    assert.equal(broken.files[0].path, file);
+    assert.equal(broken.files[0].revision, 7);
+    assert.ok(broken.files[0].items.some((item) => item.start.line === 4 && item.severity === "error"));
+    assert.equal(readFileSync(file, "utf8"), disk);
+    let tempPath;
+    runLinter(file, { linter: "iverilog" }, {
+      ...options, text: buffer,
+      runner(_command, args, cwd) {
+        assert.equal(cwd, root);
+        tempPath = args.find((arg) => arg !== file && arg.endsWith("main.sv"));
+        assert.equal(readFileSync(tempPath, "utf8"), buffer);
+        throw new Error("測試啟動失敗後的清理");
+      },
+    });
+    assert.ok(tempPath && !existsSync(tempPath));
+    const unsupported = runLinter(file, { linter: "iverilog", linterArguments: "-o main.sv" }, { ...options, text: buffer });
+    assert.equal(unsupported.ok, false);
+    assert.equal(readFileSync(file, "utf8"), disk);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("打字檢查預設啟用，捨棄舊修訂且停用時不再排程", async () => {
+  let document = { document: 1, path: resolve("source.sv"), revision: 1, text: "first" };
+  const events = [];
+  const jobs = [];
+  let release;
+  const controller = createLiveLint({
+    getDocument: () => document,
+    notify: (method, params) => events.push({ method, params }),
+    run(job) {
+      jobs.push(job);
+      return new Promise((resolvePromise) => { release = resolvePromise; });
+    },
+  });
+  const update = (settings = {}) => controller.changed(document, { liveLintDelay: 200, ...settings }, "", "en-US");
+  const finish = (revision) => release({ ok: true, files: [{ path: document.path, revision, items: [] }] });
+  const until = async (ready) => {
+    for (let i = 0; i < 100 && !ready(); i++) await wait(20);
+    assert.ok(ready());
+  };
+  update();
+  await until(() => jobs.length === 1);
+  document = { ...document, revision: 2, text: "second" };
+  update();
+  document = { ...document, revision: 3, text: "latest" };
+  update();
+  finish(1);
+  await until(() => jobs.length === 2);
+  assert.deepEqual(jobs.map(({ revision }) => revision), [1, 3]);
+  assert.equal(events.length, 0);
+  finish(3);
+  await until(() => events.length === 1);
+  assert.equal(events[0].params.files[0].revision, 3);
+  update({ lintWhileTyping: false });
+  await wait(250);
+  assert.equal(jobs.length, 2);
+});
+
+test("隨附 Verible Syntax 使用標準輸入檢查且略過 EOF 未完成診斷", {
+  skip: process.platform !== "win32" || process.arch !== "x64",
+}, () => {
+  const binary = new URL("../plugins/verilog/vendor/verible/verible-verilog-syntax.exe", import.meta.url);
+  assert.equal(createHash("sha256").update(readFileSync(binary)).digest("hex"), "93cc0a525439988d46e8da77808b688bbd0ecadf4d30df140b24f50688ea8176");
+  const path = resolve("not-on-disk.sv");
+  const options = { detector: () => ({ found: false }), revision: 3 };
+  const bad = runLinter(path, {}, { ...options, text: "module m;\nassign x = ;\nendmodule\n" });
+  assert.equal(bad.linter, "verible-syntax");
+  assert.equal(bad.files[0].items[0].start.line, 2);
+  assert.equal(bad.files[0].items[0].severity, "error");
+  assert.equal(runLinter(path, {}, { ...options, text: "module m;" }).files[0].items.length, 0);
+});
 
 test("parseSafeArgs 正確切分安全參數並攔截 shell 注入字元", () => {
   assert.deepEqual(parseSafeArgs("-Wall --timing \"-DNAME=1\""), ["-Wall", "--timing", "-DNAME=1"]);

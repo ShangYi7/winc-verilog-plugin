@@ -49,7 +49,7 @@
 
 1. 確認 `node` 可以從 `PATH` 執行。基本補全、預覽和內建格式化使用外掛已提供的程式。
 2. 在 Winc 0.4.x 開啟「設定 → 插件 → 新增插件 → 載入開發插件」，選取 `plugins/verilog` 並啟用。更新既有開發外掛時，依提示重新允許主行程啟動，或移除後重新載入。
-3. 開啟 Verilog 專案資料夾，再打開一份 `.v` 或 `.sv` 檔。Windows x64 隨附格式化工具。如需 Verible 的 lint 或語言伺服器，再另行安裝對應工具。 [Verible 發行頁](https://github.com/chipsalliance/verible/releases)
+3. 開啟 Verilog 專案資料夾，再打開一份 `.v` 或 `.sv` 檔。Windows x64 隨附 Verible 格式化與語法檢查工具。完整 Verible lint 規則及語言伺服器另需安裝對應工具。 [Verible 發行頁](https://github.com/chipsalliance/verible/releases)
 
 ## 使用
 
@@ -61,6 +61,8 @@
   - 選取程式碼後可使用 Winc 的「格式化選取範圍」。只想整理本次改動時，在編輯器右鍵選「Verilog：格式化 Git 變更行」。外掛比較目前緩衝區與 `HEAD`，因此也會納入未儲存的變更。
 - **即時診斷**。在「設定 → 語言伺服器」確認選用 `verible-verilog-ls`，並依提示啟用。試著移除一個分號，再到「問題」面板查看訊息。
 - **編譯檢查**。安裝 [Icarus Verilog](https://steveicarus.github.io/iverilog/) 並把 `iverilog` 加到 `PATH`。在 `.v` 或 `.sv` 檔的指令面板執行「Verilog：檢查目前檔案」。Winc 會先儲存檔案再檢查。這適合能獨立編譯的模組。多檔專案與自訂編譯參數請走專案自己的編譯指令。
+- **打字時檢查**。預設暫停輸入 600 毫秒後檢查目前未儲存的檔案，顯示在編輯器及問題面板。可在外掛設定關閉或設定 200 到 5000 毫秒的延遲。它沿用選定的 linter，或在自動模式找不到已安裝工具時使用 Windows x64 隨附的單檔語法檢查。外掛在背景處理，原檔不會被儲存，且只套用當前版本的結果。
+- 即時檢查可用專案的來源清單與標頭搜尋路徑。另支援直接指定的平面 `-f`、`-F`、`-c` 清單和 Icarus 的 `iverilog.f`，內容限來源路徑、`+incdir+`、`+define+` 與單行註解。任意工具旗標、巢狀清單及多檔未儲存內容請用專案的編譯流程。更新開發外掛時需移除再加入，以核准隨附語法檢查的執行權。
 
 Winc 把 `.v`、`.vh`、`.sv`、`.svh` 都歸到 Verilog。標頭檔若只有一小段語法，Verible 可能無法單獨格式化。
 

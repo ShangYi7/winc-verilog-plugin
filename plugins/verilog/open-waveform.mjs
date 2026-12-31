@@ -5,8 +5,9 @@ import { buildDoctorPageNodes, runDoctor } from "./doctor.mjs";
 import { formatVerilogSource } from "./formatter.mjs";
 import { gitChangedLineRanges, selectedLines } from "./formatter-scope.mjs";
 import { runLinter } from "./linter.mjs";
+import { createLiveLint } from "./live-lint.mjs";
 import { clearAutoDetectCache, detectTool } from "./auto-detect.mjs";
-import { setLocale, t } from "./i18n.mjs";
+import { getLocale, setLocale, t } from "./i18n.mjs";
 import {
   findSymbolDefinitions,
   formatHoverMarkdown,
@@ -112,6 +113,7 @@ function getExternalCtagsSymbols(doc, dialect) {
 const completion = completionProvider(send, { getExternalSymbols: getExternalCtagsSymbols });
 const handleCompletion = completion.handle;
 const handleStimulus = stimulusPage(send);
+const liveLint = createLiveLint({ getDocument: completion.getDocument, notify });
 
 /**
  * 針對指定文件計算並推送前處理器非作用區域淡化（winc/setColors 與 winc/setDecorations）。
@@ -135,7 +137,7 @@ function refreshAllPreprocessors() {
   }
 }
 
-const LINT_EXTENSIONS = new Set([".v", ".vh", ".vl", ".sv", ".svh", ".svp"]);
+const LINT_EXTENSIONS = new Set([".v", ".vh", ".vl", ".sv", ".svh", ".svp", ".verilog"]);
 
 /**
  * 針對指定檔案執行目前設定的 Linter，並透過 winc/setDiagnostics 推送結果。
@@ -605,11 +607,13 @@ function dispatch({ id, method, params = {}, result, error }) {
     wsCtagsCache = { root: "", time: 0, symbols: [] };
     if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
     else if (params && typeof params === "object") pluginSettings = { ...pluginSettings, ...params };
+    liveLint.reconfigure();
     refreshAllPreprocessors();
     return true;
   }
   if (method === "winc/workspaceChanged") {
     workspaceRoot = typeof params.path === "string" ? params.path : "";
+    liveLint.reconfigure();
     refreshAllPreprocessors();
     return true;
   }
@@ -620,11 +624,19 @@ function dispatch({ id, method, params = {}, result, error }) {
       if (method === "winc/documentOpened" && pluginSettings.lintOnOpen === true && doc?.path) {
         runLinterForFile(doc.path, { revision: doc.revision, manual: false });
       }
+      if (method === "winc/documentChanged" && doc?.path && LINT_EXTENSIONS.has(extname(doc.path).toLowerCase())) {
+        const edit = params.changes?.at(-1);
+        const editLine = edit?.start?.line && edit.start.line + (String(edit.text ?? "").match(/\n/g)?.length ?? 0);
+        liveLint.changed(doc, pluginSettings, workspaceRoot, getLocale(), editLine);
+      }
     }
+    if (method === "winc/documentClosed") liveLint.closed(params.document);
     return true;
   }
   if (method === "winc/documentSaved") {
     if (pluginSettings.lintOnSave === true && typeof params.path === "string" && params.path) {
+      const doc = completion.getAllDocuments().find((entry) => entry.path === params.path);
+      if (doc && (params.revision === undefined || doc.revision === params.revision)) liveLint.cancel(doc.document);
       runLinterForFile(params.path, { revision: params.revision, manual: false });
     }
     return true;

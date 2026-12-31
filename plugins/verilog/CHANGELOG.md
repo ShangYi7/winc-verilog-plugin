@@ -2,6 +2,14 @@
 
 ## 2026-12-31（開發中）
 
+- 停止打字 600 毫秒後即可看到未儲存的 HDL 錯誤。外掛在背景檢查暫存版本，沿用原專案路徑，只有目前修訂的診斷會顯示。新增即時檢查開關和延遲的繁中、簡中與英文設定。
+- Windows x64 自動模式找不到 linter 時使用隨附的官方 Verible 語法檢查工具，透過標準輸入接收程式碼。更新開發外掛時需核准該執行檔。
+- 修改檔案
+  - `plugins/verilog/live-lint.mjs`、`plugins/verilog/linter.mjs`、`plugins/verilog/open-waveform.mjs`、`plugins/verilog/plugin.json`、`plugins/verilog/i18n.mjs`
+  - `plugins/verilog/locales/en-US.json`、`plugins/verilog/locales/zh-CN.json`、`plugins/verilog/locales/zh-TW.json`
+  - `plugins/verilog/vendor/verible/verible-verilog-syntax.exe`、`plugins/verilog/vendor/verible/NOTICE.md`
+  - `plugins/verilog/README.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/CHANGELOG.md`、`tests/linter-and-formatter.test.mjs`
+
 - Windows x64 隨附官方 Verible 格式化工具 `v0.0-4318-g18044dc8`，不需另行安裝。自動模式依序找已安裝的 Verible、隨附 Verible 和內建格式化。套用工作區內最近的 `.verible-format.flags`，設定裡的風格參數可覆寫。
 - Winc 可格式化選取的行及 Git 變更行。Git 讀取 `HEAD` 比對未儲存內容，區間外的格式化差異不會套用。Doctor 顯示工具來源、路徑和逾時設定。更新開發外掛時需批准隨附執行檔和 Git 唯讀指令的權限。
 - 修改檔案
