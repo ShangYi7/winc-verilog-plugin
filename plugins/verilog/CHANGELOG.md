@@ -1,6 +1,12 @@
 # 更新紀錄
 
-## 2026-12-31（開發中）
+## 2026-12-31（0.15.0，發佈準備中）
+
+- 加入 Winc Registry 要求的跨平台執行封裝建置。GitHub Actions 以固定版本 Node.js 封裝外掛程式與授權，並逐平台啟動主行程驗證。執行封裝先用獨立標籤發佈，待取得 SHA-256 後再寫入正式版本清單。
+- 版本調為 `0.15.0`。這批加入未儲存診斷、隨附 Verible、選取與 Git 變更行格式化。已發佈的 `0.14.0` ZIP 仍可下載。
+- 修改檔案
+  - `.github/workflows/winc-runtime.yml`、`scripts/stage-winc-runtime.mjs`、`plugins/verilog/plugin.json`、`plugins/verilog/CHANGELOG.md`
+  - `README.md`、`README.zh-Hant.md`、`README.zh-CN.md`、`plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`
 
 - 重新計算連續簡單賦值、宣告和具名連線的欄寬，移除格式化器留下的不一致填補空白。空白行、註解或其他敘述會結束該組。加入 reset 七行測試，驗證範圍、重複格式化及 Icarus 編譯。
 - 修改檔案

@@ -17,7 +17,7 @@ Edit Verilog and SystemVerilog in Winc, check unsaved code, run testbenches, and
 3. Open a workspace and a `.v` or `.sv` file. Completion and built-in formatting require no additional HDL tools. Windows x64 includes Verible for formatting and single-file syntax checks.
 4. When an update changes permissions, remove the existing development plugin from Winc, add the same directory again, and approve the updated permissions. Older installations may need to approve the main process, the bundled tools, or the read-only Git commands.
 
-The manifest version is `0.14.0`. The published ZIP with the same version number predates the features documented here. Use the development branch for these features.
+The manifest version is `0.15.0`. The published `0.14.0` ZIP predates the features documented here. Use the development branch for these features.
 
 ## Using the plugin
 

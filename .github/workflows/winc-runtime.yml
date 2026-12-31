@@ -1,0 +1,68 @@
+name: 建置 Winc 外掛執行封裝
+
+on:
+  push:
+    tags: ["runtime-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: macos-x64, runner: macos-15-intel }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: windows-arm64, runner: windows-11-arm }
+          - { target: windows-x64, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.target }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+      - name: 封裝並啟動主行程
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/nodejs/node/v24.21.0/LICENSE --output node-license.txt
+          node scripts/stage-winc-runtime.mjs runtime-stage node-license.txt
+          mkdir -p dist
+          cd runtime-stage
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            7z a -tzip "../dist/verilog-${TARGET}.zip" .
+          else
+            zip -qr "../dist/verilog-${TARGET}.zip" .
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 發佈執行封裝
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh release create "$TAG" dist/*.zip --verify-tag --prerelease --latest=false --title "Winc Verilog 執行封裝 $TAG" --notes "跨平台執行封裝與授權。建置紀錄 $RUN"

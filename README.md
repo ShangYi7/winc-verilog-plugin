@@ -10,7 +10,7 @@ A [Winc](https://winc.si) plugin for editing Verilog and SystemVerilog, checking
 
 ## Development
 
-This guide describes `feat/marketplace-verilog-parity`. The manifest still says `0.14.0`. The published [v0.14.0 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.14.0) is an earlier build with the same version number.
+This guide describes `0.15.0` on `feat/marketplace-verilog-parity`. The published [v0.14.0 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.14.0) is an earlier build.
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git

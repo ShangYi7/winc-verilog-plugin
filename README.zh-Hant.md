@@ -10,7 +10,7 @@
 
 ## 開發
 
-本文件說明 `feat/marketplace-verilog-parity` 的功能。外掛清單的版號仍是 `0.14.0`。GitHub 上已發佈的 [v0.14.0 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.14.0) 是同版號較早的建置。
+本文件說明 `feat/marketplace-verilog-parity` 的 `0.15.0` 版。GitHub 上已發佈的 [v0.14.0 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.14.0) 是較早的建置。
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git
