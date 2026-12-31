@@ -1,0 +1,23 @@
+# Winc Verilog
+
+[English](README.md) · [繁體中文](README.zh-Hant.md) · 简体中文
+
+这个 [Winc](https://winc.si) 插件可以编辑 Verilog 和 SystemVerilog、在输入时提示错误、运行 Icarus 测试平台，以及查看波形。安装、设置和所需权限请看[插件说明](plugins/verilog/README.zh-CN.md)。
+
+![Winc 在尚未保存的 SystemVerilog 示例第 2 行标出语法错误](plugins/verilog/images/preview.png)
+
+## 开发
+
+本文介绍 `feat/marketplace-verilog-parity` 分支。插件清单版本仍为 `0.14.0`。GitHub 上的 [v0.14.0 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.14.0) 是同一版本号下更早的构建。
+
+```sh
+git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git
+```
+
+1. 安装 Winc 0.4.x，并把 Node.js 22 或更新版本加入 `PATH`，供开发和测试使用。将 `plugins/verilog` 加载为开发插件。
+2. 把 Icarus Verilog 和 Universal Ctags 加入 `PATH`，再运行 `node --test 'tests/*.test.mjs'`。部分测试会实际运行这两个工具。
+3. 运行 `winc plugin check plugins/verilog` 检查插件清单。
+
+## 打包
+
+运行 `winc plugin pack plugins/verilog -o winc-verilog.zip` 生成本地 ZIP。仓库中包含固定版本的 Windows x64 Verible。可查阅[更新记录](plugins/verilog/CHANGELOG.md)、[许可](plugins/verilog/LICENSE)和[验证范围及限制](plugins/verilog/PARITY.md)。

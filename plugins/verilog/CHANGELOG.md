@@ -2,6 +2,14 @@
 
 ## 2026-12-31（開發中）
 
+- 補上 GitHub 首頁與 Winc 外掛說明的英文、繁體中文和簡體中文入口，整理開發版安裝與更新、各項設定、權限、已驗證功能和目前限制。保留 `0.14.0` 版號，並標明已發佈 ZIP 與這個開發分支的差異。
+- 收錄由獨立 Winc 和合成 SystemVerilog 範例擷取的預覽圖。補上外掛現有授權聲明與 Verible 第三方授權入口，打包時一併附上預覽與功能對照。
+- 確認三語外掛說明都涵蓋 27 項設定，47 個相對連結有對應檔案。39 項測試通過，Winc 外掛檢查與打包皆為 0 個錯誤、0 個警告。
+- 修改檔案
+  - `README.md`、`README.zh-Hant.md`、`README.zh-CN.md`
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`
+  - `plugins/verilog/LICENSE`、`plugins/verilog/images/preview.png`、`plugins/verilog/plugin.json`、`plugins/verilog/CHANGELOG.md`
+
 - 修正 Icarus 檢查單一檔案時，把同資料夾的模組誤判為不存在。未指定專案來源或檔案清單時，透過模組庫按需載入與模組同名的來源，包含打字時的暫存內容。真正找不到的模組仍會提示。
 - Peek 和定義選單會顯示相對於工作區的路徑，同資料夾的定義優先，方便分辨不同專案裡的同名模組。
 - 修改檔案

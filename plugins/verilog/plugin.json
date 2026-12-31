@@ -169,6 +169,8 @@
       ]
     },
     "files": [
+      "images/preview.png",
+      "PARITY.md",
       "i18n.mjs",
       "completion.mjs",
       "preprocessor.mjs",

@@ -1,0 +1,11 @@
+LicenseRef-AllRightsReserved
+
+All rights are reserved in the original Winc Verilog plugin material. This
+file documents the reservation in the plugin manifest and grants no additional
+permission to redistribute or relicense that material.
+
+The bundled Verible programs are provided separately under Apache License 2.0.
+Their license and third-party notices are in vendor/verible/.
+
+本外掛原創部分依外掛清單保留所有權利。隨附的 Verible 適用獨立的
+Apache License 2.0，授權條款與第三方聲明見 vendor/verible/。
