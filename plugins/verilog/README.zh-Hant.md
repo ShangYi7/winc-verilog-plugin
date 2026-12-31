@@ -13,11 +13,11 @@
 ## 安裝與更新
 
 1. 使用 Winc 0.4.x，從「設定 → 插件 → 新增插件」安裝發佈 ZIP。Winc 會下載並驗證對應平台的執行環境。「檢查目前檔案」和「執行測試平台」指令仍需要將 Node.js 和對應的 Icarus 工具加入 `PATH`。
-2. 開發時先把對應平台的執行封裝解開到 `plugins/verilog/.winc-bin`，再選擇載入開發外掛。修改原始碼後，依儲存庫首頁說明重新建置。
+2. 開發時將 Node.js 24 加入 `PATH`，再選擇載入 `plugins/verilog` 開發資料夾。Winc 會直接啟動原始碼。
 3. 開啟工作區，再開啟 `.v` 或 `.sv` 檔。基本補全和內建格式化不需要額外的 HDL 工具。Windows x64 隨附 Verible 格式化和單檔語法檢查。
 4. 更新若涉及權限變更，請先在 Winc 移除原本的開發外掛，再選同一資料夾重新加入並核准權限。這個分支較舊的安裝可能會要求核准主行程、隨附 Verible 與 Git 唯讀指令。
 
-Winc 0.4.0 可手動安裝 ZIP。社群程式碼外掛需要比 0.4.0 更新的 Winc，才會顯示於目錄。 [發佈 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.0) · [跨平台執行封裝](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
+Winc 0.4.0 可手動安裝 ZIP。社群程式碼外掛需要比 0.4.0 更新的 Winc，才會顯示於目錄。 [發佈 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) · [跨平台執行封裝](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
 
 ## 使用方式
 
@@ -73,6 +73,7 @@ Winc 0.4.0 可手動安裝 ZIP。社群程式碼外掛需要比 0.4.0 更新的 
 
 ## 授權、限制與驗證
 
+- 外掛的原創程式碼採用 MIT 授權。
 - Windows x64 隨附 CHIPS Alliance Verible `v0.0-4318-g18044dc8` 的格式化與語法檢查程式，授權為 Apache License 2.0。其他平台可用已安裝的 Verible 或內建格式化。隨附語法工具只檢查單檔語法，完整 lint 規則與語言伺服器需另裝。
 - 即時檢查一次只用目前文件的未儲存內容，其他來源仍從磁碟讀取。超過 2 MiB 的緩衝區會略過即時檢查。Windows 批次 linter 遇到無法安全傳遞的參數時會拒絕啟動。
 - 內建波形限本機數位 VCD，每檔上限 16 MiB、48 條訊號及 80,000 筆變化，同時顯示最多 8 條軌道。混合換行且須重排行數時，格式化只清理行尾。

@@ -18,7 +18,7 @@ copyFileSync(join(plugin, "LICENSE"), join(target, "LICENSE"));
 
 // 封裝與來源外掛共用同一份執行檔清單，避免漏掉啟動後才載入的模組。
 const { main } = JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8"));
-const files = ["open-waveform.mjs", ...main.files.filter((path) => path.endsWith(".mjs"))];
+const files = main.files.filter((path) => path.endsWith(".mjs"));
 for (const file of files) {
   const output = join(app, file);
   mkdirSync(dirname(output), { recursive: true });

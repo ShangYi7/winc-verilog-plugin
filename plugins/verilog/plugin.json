@@ -4,9 +4,9 @@
   "type": "code",
   "id": "shangyi7.verilog",
   "name": "verilog",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "winc": ">=0.4.0,<0.5.0",
-  "license": "LicenseRef-AllRightsReserved",
+  "license": "MIT",
   "description": "%plugin.description%",
   "categories": ["languages", "snippets"],
   "permissions": [
@@ -120,6 +120,25 @@
     },
     {
       "kind": "process",
+      "command": "${plugin:dir}/start-verilog.cmd"
+    },
+    {
+      "kind": "process",
+      "command": "sh",
+      "args": ["${plugin:dir}/start-verilog.sh"]
+    },
+    {
+      "kind": "process",
+      "command": "node",
+      "args": ["${plugin:dir}/open-waveform.mjs"]
+    },
+    {
+      "kind": "process",
+      "command": "node.exe",
+      "args": ["${plugin:dir}/open-waveform.mjs"]
+    },
+    {
+      "kind": "process",
       "command": "${plugin:dir}/.winc-bin/node",
       "args": ["${plugin:dir}/.winc-bin/app/open-waveform.mjs"]
     },
@@ -157,9 +176,9 @@
   ],
   "main": {
     "command": {
-      "linux": "${plugin:dir}/.winc-bin/node ${plugin:dir}/.winc-bin/app/open-waveform.mjs",
-      "macos": "${plugin:dir}/.winc-bin/node ${plugin:dir}/.winc-bin/app/open-waveform.mjs",
-      "windows": "${plugin:dir}/.winc-bin/node.exe ${plugin:dir}/.winc-bin/app/open-waveform.mjs"
+      "linux": "sh ${plugin:dir}/start-verilog.sh",
+      "macos": "sh ${plugin:dir}/start-verilog.sh",
+      "windows": "${plugin:dir}/start-verilog.cmd"
     },
     "platforms": ["linux", "macos", "windows"],
     "binaries": {
@@ -223,6 +242,9 @@
       "images/preview-format-peek.gif",
       "images/preview-waveform.gif",
       "PARITY.md",
+      "start-verilog.cmd",
+      "start-verilog.sh",
+      "open-waveform.mjs",
       "i18n.mjs",
       "completion.mjs",
       "preprocessor.mjs",

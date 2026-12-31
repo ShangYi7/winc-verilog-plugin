@@ -13,11 +13,11 @@ Edit Verilog and SystemVerilog in Winc, check unsaved code, run testbenches, and
 ## Install and update
 
 1. Use Winc 0.4.x. In Settings → Plugins → Add Plugin, install the release ZIP. Winc downloads the verified runtime for your system. The separate **Check Current File** and **Run Testbench** commands still require Node.js and the relevant Icarus tools on `PATH`.
-2. For development, extract the matching runtime ZIP into `plugins/verilog/.winc-bin` before choosing **Load Development Plugin**. Follow the repository README to rebuild it when editing source.
+2. For development, put Node.js 24 on `PATH` and choose **Load Development Plugin** for `plugins/verilog`. Winc starts the source directly.
 3. Open a workspace and a `.v` or `.sv` file. Completion and built-in formatting require no additional HDL tools. Windows x64 includes Verible for formatting and single-file syntax checks.
 4. When upgrading from the older development plugin, remove it, add the same directory again, and approve the updated runtime, bundled tools and read-only Git commands.
 
-Winc 0.4.0 can install the ZIP manually. Community code plugins require a later Winc version to appear in the catalog. [Release ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.0) · [Runtime archives](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
+Winc 0.4.0 can install the ZIP manually. Community code plugins require a later Winc version to appear in the catalog. [Release ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) · [Runtime archives](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
 
 ## Using the plugin
 
@@ -73,6 +73,7 @@ Live lint passes the unsaved buffer to a local tool through a temporary copy or 
 
 ## License, limits, and verification
 
+- The original plugin code is licensed under MIT.
 - Windows x64 includes the official CHIPS Alliance Verible formatter and syntax checker from `v0.0-4318-g18044dc8` under Apache License 2.0. Other platforms can use installed Verible or built-in formatting. Full lint rules and language-server support require their own tools.
 - Live lint uses unsaved text from one file at a time. Other files are read from disk. Live lint skips buffers larger than 2 MiB. Windows batch launchers reject arguments the plugin cannot pass safely.
 - The built-in viewer handles local digital VCD up to 16 MiB, 48 signals and 80,000 changes. It shows up to eight tracks at once. For mixed line endings, formatting only trims trailing whitespace if a formatter changes the line count.

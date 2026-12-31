@@ -10,21 +10,15 @@
 
 ## 开发
 
-[v0.15.0 发布页](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.0)提供手动安装 ZIP。以下步骤用于开发。
+[v0.15.0 发布页](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1)提供手动安装 ZIP。以下步骤用于开发。
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git
 ```
 
-1. 安装 Winc 0.4.x，并把 Node.js 24 加入 `PATH`。准备官方 Node.js 的 `LICENSE`，运行下方命令后再加载 `plugins/verilog`。修改源码后，先停用插件再重新构建。
+1. 安装 Winc 0.4.x，把 Node.js 24 加入 `PATH`，再从 Winc 加载刚克隆的 `plugins/verilog` 开发文件夹。
 2. 把 Icarus Verilog 和 Universal Ctags 加入 `PATH`，再运行 `node --test 'tests/*.test.mjs'`。部分测试会实际运行这两个工具。
 3. 运行 `winc plugin check plugins/verilog` 检查插件清单。
-
-```sh
-node scripts/stage-winc-runtime.mjs plugins/verilog/.winc-bin NODE-LICENSE
-```
-
-[官方 Node.js 许可](https://github.com/nodejs/node/blob/v24.21.0/LICENSE)
 
 ## 打包
 
