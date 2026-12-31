@@ -59,3 +59,31 @@ Winc 0.4.0 透過 `winc/documentChanged` 傳送編輯內容和修訂號，也接
 預設延遲 600 毫秒，可關閉或調整。檢查一次處理一份未儲存內容，其他來源仍讀取磁碟版本。不支援巢狀工具清單或需要自訂命令的建置。尚在輸入的 EOF 診斷會適度略過，其他明確的語法錯誤仍會顯示。Windows x64 新增官方 Verible 語法檢查工具及其單一執行權，更新開發外掛需移除再加入。 [授權及 SHA-256](vendor/verible/NOTICE.md)
 
 語法檢查執行檔增加 1,797,632 位元組，Winc 外掛 ZIP 壓縮後佔 703,062 位元組。即時檢查回歸測試確認舊修訂不會發布，停用後不再排程，正確使用 Icarus 檔案清單與標頭，並清理暫存副本。
+
+## 行尾空白與條件對齊
+
+所有格式化入口會修剪已格式化行的行尾空白。包含半形空格、Tab 和 U+3000 全形空格。字串、可能改變語意的巨集續行與加密原文保留。範圍格式化時 iStyle 和 verilog-format 交給內建工具處理。
+
+格式化前
+
+```systemverilog
+if (!rst) {VGA_R, VGA_G, VGA_B} <= C_BLACK;
+else if (!in_field) {VGA_R, VGA_G, VGA_B} <= C_WHITE;
+else if (on_grid) {VGA_R, VGA_G, VGA_B} <= C_GRID;
+else if (is_block) {VGA_R, VGA_G, VGA_B} <= C_WHITE;
+else {VGA_R, VGA_G, VGA_B} <= C_BLACK;
+```
+
+格式化後
+
+```systemverilog
+if      (!rst)      {VGA_R, VGA_G, VGA_B} <= C_BLACK;
+else if (!in_field) {VGA_R, VGA_G, VGA_B} <= C_WHITE;
+else if (on_grid)   {VGA_R, VGA_G, VGA_B} <= C_GRID;
+else if (is_block)  {VGA_R, VGA_G, VGA_B} <= C_WHITE;
+else                {VGA_R, VGA_G, VGA_B} <= C_BLACK;
+```
+
+條件對齊維持整組原縮排。含註解、字串或區塊的分支，以及會超過欄寬或只選取組內部分行的範圍，都略過額外對齊。`case` 的行排列沿用 Verible 的 `--case_items_alignment`，外掛只額外對齊明確的 `if`／`else` 鏈。
+
+獨立 Winc 使用背景滑鼠事件執行全文、選取、Git 變更行與儲存時格式化。選取模式回報只改一行，Git 模式清理變更行並保留未變更的註解空白。比對儲存後的檔案確認上述對齊、註解開頭與原本的 CRLF。全部 37 項測試通過，含 Icarus 編譯範例。Winc 外掛檢查及打包皆為 0 個錯誤、0 個警告。

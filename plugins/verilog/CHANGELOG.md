@@ -2,6 +2,13 @@
 
 ## 2026-12-31（開發中）
 
+- 移除格式化行尾的空格、Tab 和全形空格，包含行尾註解。將換行符號配回原文件，選取與 Git 變更行只整理目標行。iStyle 和 verilog-format 沒有行範圍時，由內建格式化處理該次選取。
+- 連續單行 `if`、`else if`、`else` 會預設對齊條件、賦值目標及運算子。遇到註解、字串、區塊、超過欄寬或只選到部分分支時維持原先排版。開關提供繁中、簡中及英文。
+- 修改檔案
+  - `plugins/verilog/builtin-formatter.mjs`、`plugins/verilog/formatter.mjs`、`plugins/verilog/i18n.mjs`、`plugins/verilog/plugin.json`
+  - `plugins/verilog/locales/en-US.json`、`plugins/verilog/locales/zh-CN.json`、`plugins/verilog/locales/zh-TW.json`
+  - `plugins/verilog/CHANGELOG.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/README.md`、`tests/linter-and-formatter.test.mjs`
+
 - 停止打字 600 毫秒後即可看到未儲存的 HDL 錯誤。外掛在背景檢查暫存版本，沿用原專案路徑，只有目前修訂的診斷會顯示。新增即時檢查開關和延遲的繁中、簡中與英文設定。
 - Windows x64 自動模式找不到 linter 時使用隨附的官方 Verible 語法檢查工具，透過標準輸入接收程式碼。更新開發外掛時需核准該執行檔。
 - 修改檔案

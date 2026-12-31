@@ -1,4 +1,6 @@
 {
+  "setting.alignConditional.title": "對齊條件分支的單行賦值",
+  "setting.alignConditional.desc": "相同縮排的連續 if、else if、else，會對齊條件、賦值目標和運算子。",
   "setting.liveLint.title": "打字時檢查",
   "setting.liveLint.desc": "輸入暫停後檢查未儲存的 Verilog／SystemVerilog。",
   "setting.liveLint.delay": "打字檢查延遲（毫秒）",

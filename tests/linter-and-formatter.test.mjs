@@ -325,7 +325,7 @@ test("內建格式化保留註解、跳脫識別字和換行，重複執行結�
   const missing = (id) => ({ command: id, source: "missing", found: false });
   const result = formatVerilogSource(source, { formatter: "auto" }, { detector: missing, bundledPath: "", runner: () => assert.fail("內建格式化不應啟動任何工具") });
   assert.equal(result.formatter, "builtin");
-  assert.equal(result.text, "module demo (\r\n    input x,\n    output y\r\n  );\n  wire \\a(if) ;\n  assign y = x; // 保留空白  \n  /* 圖示\n  +----+  \n*/\r\nendmodule\r\n");
+  assert.equal(result.text, "module demo (\r\n    input x,\n    output y\r\n  );\n  wire \\a(if) ;\n  assign y = x; // 保留空白\n  /* 圖示\n  +----+\n*/\r\nendmodule\r\n");
   assert.deepEqual(formatVerilogSource(result.text, { formatter: "builtin" }).edits, []);
   const macro = "`define STR(x) `\"x`\"\nmodule demo;\ninitial $display(`STR(\n  1));\nendmodule\n";
   assert.equal(formatVerilogSource(macro, { formatter: "builtin" }).text, macro);
@@ -363,11 +363,11 @@ test("內建格式化整理語元間距，Icarus 編譯與模擬結果相同", (
   assert.ok(formatted.includes("8'h FF >> 1"));
   assert.ok(formatted.includes("\\signal&odd   "));
   assert.ok(formatted.includes('"value <= %b, %b  ", q, y'));
-  assert.ok(formatted.includes("// keep <=, and spaces  \r\n"));
-  assert.ok(formatted.startsWith("`timescale 1ns / 1ps  \r\n"));
+  assert.ok(formatted.includes("// keep <=, and spaces\r\n"));
+  assert.ok(formatted.startsWith("`timescale 1ns / 1ps\r\n"));
   assert.equal(formatVerilogSource(formatted, settings).text, formatted);
   const unknown = "module m;\n  §a=b,c;  \n  (* untouched = 1 *)   logic x ;  \nendmodule\n";
-  assert.equal(formatVerilogSource(unknown, settings).text, unknown);
+  assert.equal(formatVerilogSource(unknown, settings).text, unknown.replace(/ +$/gm, ""));
 
   const dir = mkdtempSync(join(tmpdir(), "winc-spacing-"));
   try {
@@ -459,6 +459,93 @@ test("指定區間使用完整文件的縮排上下文，只送出選取行的�
   assert.equal(timeout.ok, false);
   assert.equal(timeout.text, source);
   assert.deepEqual(timeout.edits, []);
+});
+
+test("所有格式化引擎都清理註解尾端，保留字串、混合換行和範圍外空白", () => {
+  const source = 'module m;\r\n  //計算中 \t\u3000\n  //  保留註解開頭 \t\r\n  initial $display("保留 \t\u3000"); \r\nendmodule';
+  const expected = 'module m;\r\n  //計算中\n  //  保留註解開頭\r\n  initial $display("保留 \t\u3000");\r\nendmodule';
+  const runner = (_command, args, input) => {
+    if (args[0] === "-f") {
+      writeFileSync(args[1], source.replaceAll("\r\n", "\n") + "\n");
+      return { status: 0 };
+    }
+    assert.ok(input.includes('"保留 \t\u3000"'));
+    return { status: 0, stdout: source.replaceAll("\r\n", "\n") + "\n" };
+  };
+  for (const formatter of ["builtin", "verible-verilog-format", "verilog-format", "istyle"]) {
+    assert.equal(formatVerilogSource(source, { formatter }, { runner }).text, expected, formatter);
+    const ranges = [[2, 2]];
+    const scoped = formatVerilogSource(source, { formatter }, { ranges, runner: () => ({
+      status: 0, stdout: expected.replaceAll("\r\n", "\n"),
+    }) });
+    assert.equal(scoped.ok, true, scoped.error);
+    assert.equal(scoped.text, source.replace("計算中 \t\u3000", "計算中"), formatter);
+  }
+  const unsafe = 'initial $display("正在輸入  \n保留字串中的空白  ';
+  assert.equal(formatVerilogSource(unsafe, { formatter: "builtin" }).text, unsafe);
+  assert.equal(formatVerilogSource("module m;\nendmodule\n  \t", { formatter: "builtin" }).text, "module m;\nendmodule\n");
+});
+
+test("VGA 條件鏈精確對齊且可關閉，保留範圍、欄寬限制和不安全分支", () => {
+  const lines = [
+    "if (!rst) {VGA_R, VGA_G, VGA_B} <= C_BLACK;",
+    "else if (!in_field) {VGA_R, VGA_G, VGA_B} <= C_WHITE;",
+    "else if (on_grid) {VGA_R, VGA_G, VGA_B} <= C_GRID;",
+    "else if (is_block) {VGA_R, VGA_G, VGA_B} <= C_WHITE;",
+    "else {VGA_R, VGA_G, VGA_B} <= C_BLACK;",
+  ];
+  const aligned = [
+    "if      (!rst)      {VGA_R, VGA_G, VGA_B} <= C_BLACK;",
+    "else if (!in_field) {VGA_R, VGA_G, VGA_B} <= C_WHITE;",
+    "else if (on_grid)   {VGA_R, VGA_G, VGA_B} <= C_GRID;",
+    "else if (is_block)  {VGA_R, VGA_G, VGA_B} <= C_WHITE;",
+    "else                {VGA_R, VGA_G, VGA_B} <= C_BLACK;",
+  ];
+  const header = [
+    "module video(input clk25M, rst, in_field, on_grid, is_block, output reg VGA_R, VGA_G, VGA_B);",
+    "  localparam C_BLACK = 3'b000, C_WHITE = 3'b111, C_GRID = 3'b001;",
+    "  always @(posedge clk25M) begin",
+  ];
+  const tail = ["  end", "endmodule", ""];
+  const format = (body) => [...header, ...body.map((line) => "    " + line), ...tail].join("\r\n");
+  const source = format(lines);
+  const expected = format(aligned);
+  const settings = { formatter: "builtin" };
+  assert.equal(formatVerilogSource(source, settings).text, expected);
+  assert.equal(formatVerilogSource(expected, settings).text, expected);
+  assert.equal(formatVerilogSource(source, { ...settings, alignConditionalAssignments: false }).text, source);
+  assert.equal(formatVerilogSource(source, settings, { ranges: [[4, 8]] }).text, expected);
+  assert.equal(formatVerilogSource(source, settings, { ranges: [[4, 6]] }).text, source);
+  const external = (text, formatterArguments) => formatVerilogSource(text, {
+    formatter: "verible-verilog-format", formatterArguments,
+  }, { runner: (_command, _args, input) => ({ status: 0, stdout: input }) }).text;
+  assert.equal(external(source), expected);
+  assert.equal(external(source, "--column_limit=50"), source);
+  for (const unsafe of ["else if (on_grid) begin", lines[2] + " // 說明", 'else if (on_grid) value = "a";']) {
+    const variant = format([lines[0], lines[1], unsafe, ...lines.slice(3)]);
+    assert.equal(external(variant), variant);
+  }
+  const mixedTargets = external("if (a) x <= y;\nelse begin_flag <= z;\n");
+  const data = mixedTargets.split("\n");
+  assert.equal(data[0].indexOf("x"), data[1].indexOf("begin_flag"));
+  assert.equal(data[0].indexOf("<="), data[1].indexOf("<="));
+  const root = mkdtempSync(join(tmpdir(), "winc-vga-format-"));
+  try {
+    const path = join(root, "video.sv");
+    writeFileSync(path, expected);
+    const compile = spawnSync("iverilog", ["-g2012", "-tnull", path], { encoding: "utf8" });
+    assert.equal(compile.status, 0, compile.stderr);
+    if (process.platform === "win32" && process.arch === "x64") {
+      const installedMissing = () => ({ found: false });
+      const result = formatVerilogSource(source, {}, { detector: installedMissing, filePath: path });
+      assert.equal(result.ok, true, result.error);
+      assert.equal(result.source, "bundled");
+      assert.ok(result.text.includes(aligned.map((line) => "    " + line).join("\r\n")));
+      assert.equal(formatVerilogSource(result.text, {}, { detector: installedMissing, filePath: path }).text, result.text);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("Git 變更行包含巢狀路徑的未儲存新增與修改，略過純刪除", () => {

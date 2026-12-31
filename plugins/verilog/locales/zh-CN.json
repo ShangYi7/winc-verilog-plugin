@@ -1,4 +1,6 @@
 {
+  "setting.alignConditional.title": "对齐条件分支的单行赋值",
+  "setting.alignConditional.desc": "相同缩进的连续 if、else if、else 会对齐条件、赋值目标和运算符。",
   "setting.liveLint.title": "输入时检查",
   "setting.liveLint.desc": "输入暂停后检查未保存的 Verilog／SystemVerilog。",
   "setting.liveLint.delay": "输入检查延迟（毫秒）",

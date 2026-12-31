@@ -129,6 +129,121 @@ function lexLine(line, mode) {
   return { codeOnly, mode };
 }
 
+/** 只修剪行尾。跨行字串、巨集續行與加密區中的空白可能屬於原始資料。 */
+export function trimVerilogLineEnds(source, ranges) {
+  const lines = source.split(/(\r\n|\n|\r)/);
+  let mode = "code";
+  let continuation = false;
+  let protectedRegion = false;
+  let macroDepth = 0;
+  for (let index = 0; index < lines.length; index += 2) {
+    const line = lines[index];
+    const lexed = lexLine(line, mode);
+    const wasContinuation = continuation;
+    continuation = /\\[ \t\u3000]*$/.test(line);
+    mode = lexed.mode;
+    const macro = /`[A-Za-z_][\w$]*[ \t]*\(/.exec(lexed.codeOnly);
+    const inMacro = macroDepth > 0;
+    if (inMacro || macro) {
+      const code = inMacro ? lexed.codeOnly : lexed.codeOnly.slice(macro.index);
+      macroDepth = Math.max(0, macroDepth + (code.match(/\(/g)?.length ?? 0) - (code.match(/\)/g)?.length ?? 0));
+    }
+    const protect = /^\s*`pragma\s+protect\b(.*)/.exec(lexed.codeOnly);
+    if (protect) {
+      protectedRegion = !/\bend_protected\b/.test(protect[1]);
+      continue;
+    }
+    const lineNumber = index / 2 + 1;
+    if (protectedRegion || wasContinuation || continuation || inMacro || macroDepth || mode === "string" ||
+        /^\s*`define\b/.test(lexed.codeOnly) ||
+        (!lines[index + 1] && /\\[^\s]+[ \t\u3000]+$/.test(line)) ||
+        (ranges && !ranges.some(([start, end]) => lineNumber >= start && lineNumber <= end))) continue;
+    lines[index] = line.replace(/[ \t\u3000]+$/, "");
+  }
+  return lines.join("");
+}
+
+const ASSIGNMENT_TARGET = "[A-Za-z_][\\w$]*";
+const SIMPLE_ASSIGNMENT = new RegExp(
+  `^(${ASSIGNMENT_TARGET}|\\{[ ]*${ASSIGNMENT_TARGET}(?:[ ]*,[ ]*${ASSIGNMENT_TARGET})*[ ]*\\})[ ]*(<=|=(?!=))[ ]*(.+;)$`,
+);
+
+/** 僅辨識括號完整的條件和單一賦值，避免把巢狀 if 或區塊誤當成表格列。 */
+function assignmentBranch(line) {
+  const tokens = spacingTokens(line);
+  if (!tokens?.length || tokens.some(({ kind }) => ["comment", "string", "escaped"].includes(kind))) return null;
+  if (!/^[\t\x20-\x7e]+$/.test(line) || tokens.filter(({ text }) => text === ";").length !== 1 || tokens.at(-1).text !== ";") return null;
+  const first = tokens[0];
+  const conditional = first.text === "if" || tokens[1]?.text === "if";
+  const keywordEnd = first.text === "else" && conditional ? 1 : 0;
+  const keyword = keywordEnd === 1 ? "else if" : first.text;
+  let condition = "";
+  let statementStart = tokens[keywordEnd].end;
+  if (conditional) {
+    const open = keywordEnd + 1;
+    if (tokens[open]?.text !== "(") return null;
+    let depth = 0;
+    for (let index = open; index < tokens.length; index++) {
+      if (tokens[index].text === "(") depth++;
+      if (tokens[index].text === ")") depth--;
+      if (depth === 0) {
+        statementStart = tokens[index].end;
+        condition = line.slice(tokens[open].start, statementStart);
+        break;
+      }
+    }
+    if (!condition || condition.includes("\t")) return null;
+  }
+  const statement = SIMPLE_ASSIGNMENT.exec(line.slice(statementStart).trim());
+  if (!statement || !statement[3].slice(0, -1).trim() || /^=/.test(statement[3])) return null;
+  return { keyword, condition, target: statement[1], operator: statement[2], value: statement[3] };
+}
+
+/** 只對齊同一層、連續且全部在格式化範圍內的單行 if / else if / else。 */
+export function alignVerilogConditionalAssignments(source, { ranges, columnLimit = 100, tabSize = 4 } = {}) {
+  const lines = source.split(/(\r\n|\n|\r)/);
+  let mode = "code";
+  let continuation = false;
+  let protectedRegion = false;
+  const candidates = [];
+  for (let index = 0; index < lines.length; index += 2) {
+    const line = lines[index];
+    const lexed = lexLine(line, mode);
+    const protect = /^\s*`pragma\s+protect\b(.*)/.exec(lexed.codeOnly);
+    if (protect) protectedRegion = !/\bend_protected\b/.test(protect[1]);
+    const nextContinuation = /\\[ \t\u3000]*$/.test(line);
+    const candidate = !protectedRegion && !continuation && !nextContinuation && mode === "code" &&
+      /^([ \t]*)(if|else)(?![\w$])/.exec(line);
+    candidates.push(candidate ? { indent: candidate[1], head: candidate[2] } : null);
+    mode = lexed.mode;
+    continuation = nextContinuation;
+  }
+  for (let index = 0; index < candidates.length; index++) {
+    const start = candidates[index];
+    if (start?.head !== "if") continue;
+    let end = index + 1;
+    while (candidates[end]?.head === "else" && candidates[end].indent === start.indent) end++;
+    if (end === index + 1) continue;
+    const first = index;
+    index = end - 1;
+    if (end - first > 256) continue;
+    if (ranges && !Array.from({ length: end - first }, (_, offset) => first + offset + 1)
+      .every((line) => ranges.some(([from, to]) => line >= from && line <= to))) continue;
+    const branches = [];
+    for (let row = first; row < end; row++) branches.push(assignmentBranch(lines[row * 2]));
+    if (branches.some((branch, row) => !branch || (branch.keyword === "else" && row !== branches.length - 1))) continue;
+    const keywordWidth = Math.max(...branches.filter((branch) => branch.condition).map((branch) => branch.keyword.length));
+    const prefixes = branches.map(({ keyword, condition }) => condition ? `${keyword.padEnd(keywordWidth)} ${condition}` : keyword);
+    const targetColumn = Math.max(...prefixes.map((prefix) => prefix.length)) + 1;
+    const operatorColumn = targetColumn + Math.max(...branches.map((branch) => branch.target.length)) + 1;
+    const aligned = branches.map(({ target, operator, value }, row) =>
+      `${start.indent}${(prefixes[row].padEnd(targetColumn) + target).padEnd(operatorColumn)}${operator} ${value}`);
+    if (aligned.some((line) => line.replaceAll("\t", " ".repeat(tabSize)).length > columnLimit)) continue;
+    for (let row = first; row < end; row++) lines[row * 2] = aligned[row - first];
+  }
+  return lines.join("");
+}
+
 /**
  * 計算一行程式碼對縮排的「行前減少量」與「行後變化量」。
  * @param {string} codeOnly 去除註解與字串後的程式碼

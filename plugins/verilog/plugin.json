@@ -261,6 +261,13 @@
         ]
       },
       {
+        "key": "alignConditionalAssignments",
+        "title": "%setting.alignConditional.title%",
+        "description": "%setting.alignConditional.desc%",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "lintWhileTyping",
         "title": "%setting.liveLint.title%",
         "description": "%setting.liveLint.desc%",

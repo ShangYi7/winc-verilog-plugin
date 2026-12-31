@@ -1,4 +1,6 @@
 {
+  "setting.alignConditional.title": "Align single-line conditional assignments",
+  "setting.alignConditional.desc": "Align conditions, assignment targets, and operators in consecutive if, else if, and else branches at the same indentation.",
   "setting.liveLint.title": "Lint while typing",
   "setting.liveLint.desc": "Check unsaved Verilog or SystemVerilog after a typing pause.",
   "setting.liveLint.delay": "Typing delay (ms)",
