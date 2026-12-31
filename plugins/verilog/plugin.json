@@ -8,6 +8,7 @@
   "winc": ">=0.4.0,<0.5.0",
   "license": "LicenseRef-AllRightsReserved",
   "description": "%plugin.description%",
+  "categories": ["languages", "snippets"],
   "permissions": [
     {
       "kind": "file",
@@ -119,10 +120,21 @@
     },
     {
       "kind": "process",
-      "command": "node",
-      "args": [
-        "${plugin:dir}/open-waveform.mjs"
-      ]
+      "command": "${plugin:dir}/.winc-bin/node",
+      "args": ["${plugin:dir}/.winc-bin/app/open-waveform.mjs"]
+    },
+    {
+      "kind": "process",
+      "command": "${plugin:dir}/.winc-bin/node.exe",
+      "args": ["${plugin:dir}/.winc-bin/app/open-waveform.mjs"]
+    },
+    {
+      "kind": "process",
+      "command": "${plugin:dir}/.winc-bin/app/vendor/verible/verible-verilog-format.exe"
+    },
+    {
+      "kind": "process",
+      "command": "${plugin:dir}/.winc-bin/app/vendor/verible/verible-verilog-syntax.exe"
     },
     {
       "kind": "process",
@@ -144,7 +156,44 @@
     }
   ],
   "main": {
-    "command": "node ${plugin:dir}/open-waveform.mjs",
+    "command": {
+      "linux": "${plugin:dir}/.winc-bin/node ${plugin:dir}/.winc-bin/app/open-waveform.mjs",
+      "macos": "${plugin:dir}/.winc-bin/node ${plugin:dir}/.winc-bin/app/open-waveform.mjs",
+      "windows": "${plugin:dir}/.winc-bin/node.exe ${plugin:dir}/.winc-bin/app/open-waveform.mjs"
+    },
+    "platforms": ["linux", "macos", "windows"],
+    "binaries": {
+      "linux-arm64": {
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-linux-arm64.zip",
+        "sha256": "ced831bedd7cc0e6ff8cdbd6bd62e96131bde84db456436b05f2022ece09d71d",
+        "size": 44474581
+      },
+      "linux-x64": {
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-linux-x64.zip",
+        "sha256": "fc2ab50f3bbcc7e149130c429b83750c7f27f89531eb4fd2e259cdae45b3b243",
+        "size": 44789190
+      },
+      "macos-arm64": {
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-macos-arm64.zip",
+        "sha256": "d5b21fd92791f8ca471b150d28300583f9ac9829c4e7c90b038c3ce397994878",
+        "size": 39522150
+      },
+      "macos-x64": {
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-macos-x64.zip",
+        "sha256": "cdc24e8110679998d44c0be215d459edb287c25222c1f216508ffd5297746582",
+        "size": 40857283
+      },
+      "windows-arm64": {
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-windows-arm64.zip",
+        "sha256": "602b224ef0a47f8c0434efd5a37552360742149062d45220eba603aa4ccd9b10",
+        "size": 30027901
+      },
+      "windows-x64": {
+        "url": "https://github.com/ShangYi7/winc-verilog-plugin/releases/download/runtime-v0.15.0/verilog-windows-x64.zip",
+        "sha256": "b440d5541e3c710d2b007bd4d9cdd23986024f279f252cd4f149e2072417f0ee",
+        "size": 35338353
+      }
+    },
     "documents": [
       "verilog",
       "verilog-ams"

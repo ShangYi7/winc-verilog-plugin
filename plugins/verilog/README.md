@@ -12,12 +12,12 @@ Edit Verilog and SystemVerilog in Winc, check unsaved code, run testbenches, and
 
 ## Install and update
 
-1. Install Winc 0.4.x and make sure `node --version` runs from a terminal. The plugin uses your installed Node.js.
-2. Get the `feat/marketplace-verilog-parity` branch. In Winc, go to Settings → Plugins → Add Plugin, choose the development plugin option, and select `plugins/verilog`. Enable the plugin and review its permissions.
+1. Use Winc 0.4.x. In Settings → Plugins → Add Plugin, install the release ZIP. Winc downloads the verified runtime for your system. The separate **Check Current File** and **Run Testbench** commands still require Node.js and the relevant Icarus tools on `PATH`.
+2. For development, extract the matching runtime ZIP into `plugins/verilog/.winc-bin` before choosing **Load Development Plugin**. Follow the repository README to rebuild it when editing source.
 3. Open a workspace and a `.v` or `.sv` file. Completion and built-in formatting require no additional HDL tools. Windows x64 includes Verible for formatting and single-file syntax checks.
-4. When an update changes permissions, remove the existing development plugin from Winc, add the same directory again, and approve the updated permissions. Older installations may need to approve the main process, the bundled tools, or the read-only Git commands.
+4. When upgrading from the older development plugin, remove it, add the same directory again, and approve the updated runtime, bundled tools and read-only Git commands.
 
-The manifest version is `0.15.0`. The published `0.14.0` ZIP predates the features documented here. Use the development branch for these features.
+Winc 0.4.0 can install the ZIP manually. Community code plugins require a later Winc version to appear in the catalog. [Release ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.0) · [Runtime archives](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
 
 ## Using the plugin
 

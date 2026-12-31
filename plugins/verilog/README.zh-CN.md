@@ -12,12 +12,12 @@
 
 ## 安装与更新
 
-1. 安装 Winc 0.4.x，确认终端能运行 `node --version`。插件用本地的 Node.js 启动。
-2. 取得 `feat/marketplace-verilog-parity` 分支。在 Winc 的「设置 → 插件 → 新增插件」选择加载开发插件，指定 `plugins/verilog`，启用后核准需要的权限。
+1. 使用 Winc 0.4.x，从「设置 → 插件 → 新增插件」安装发布 ZIP。Winc 会下载并验证对应平台的运行环境。「检查当前文件」和「运行测试平台」命令仍需要将 Node.js 和对应的 Icarus 工具加入 `PATH`。
+2. 开发时先把对应平台的运行压缩包解压到 `plugins/verilog/.winc-bin`，再选择加载开发插件。修改源码后，按照仓库首页的说明重新构建。
 3. 打开工作区，再打开 `.v` 或 `.sv` 文件。基本补全和内置格式化不需要额外的 HDL 工具。Windows x64 随附 Verible 格式化和单文件语法检查。
 4. 更新若涉及权限变化，请先在 Winc 移除原本的开发插件，再选同一文件夹重新加入并核准权限。这个分支较早的安装可能会要求核准主进程、随附 Verible 与 Git 只读命令。
 
-插件清单版本为 `0.15.0`，GitHub 已发布的 `0.14.0` ZIP 是较早的构建。需要这份文件所列功能时，请加载开发分支的插件。
+Winc 0.4.0 可以手动安装 ZIP。社区代码插件需要高于 0.4.0 的 Winc，才会显示在目录中。 [发布 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.0) · [跨平台运行包](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/runtime-v0.15.0)
 
 ## 使用方式
 

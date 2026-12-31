@@ -1,6 +1,12 @@
 # 更新紀錄
 
-## 2026-12-31（0.15.0，發佈準備中）
+## 2026-12-31（0.15.0）
+
+- 發佈清單填入六套執行封裝的 SHA-256 與位元組數。Winc 主行程改用封裝內的 Node.js，手動編譯及測試平台指令沿用本機工具。
+- 重新下載六套封裝核對校驗碼與授權。獨立 Windows x64 Winc 使用封裝內的 Node.js，在不依賴 `PATH` 上 Node.js 的情況下成功顯示即時診斷。44 項測試通過。
+- 修改檔案
+  - `.gitignore`、`README.md`、`README.zh-Hant.md`、`README.zh-CN.md`
+  - `plugins/verilog/plugin.json`、`plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/CHANGELOG.md`
 
 - 加入 Winc Registry 要求的跨平台執行封裝建置。GitHub Actions 以固定版本 Node.js 封裝外掛程式與授權，並逐平台啟動主行程驗證。執行封裝先用獨立標籤發佈，待取得 SHA-256 後再寫入正式版本清單。
 - 版本調為 `0.15.0`。這批加入未儲存診斷、隨附 Verible、選取與 Git 變更行格式化。已發佈的 `0.14.0` ZIP 仍可下載。

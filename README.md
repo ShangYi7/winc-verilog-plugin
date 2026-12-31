@@ -10,15 +10,21 @@ A [Winc](https://winc.si) plugin for editing Verilog and SystemVerilog, checking
 
 ## Development
 
-This guide describes `0.15.0` on `feat/marketplace-verilog-parity`. The published [v0.14.0 ZIP](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.14.0) is an earlier build.
+The [v0.15.0 release](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.0) provides a ZIP for manual installation. The steps here are for development.
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git
 ```
 
-1. Install Winc 0.4.x and put Node.js 22 or newer on `PATH` for development and tests. Load `plugins/verilog` as a development plugin.
+1. Install Winc 0.4.x and put Node.js 24 on `PATH` for development. Stage the local runtime using the official Node.js `LICENSE`, then load `plugins/verilog` as a development plugin. To rebuild after editing the source, disable the plugin first.
 2. Run `node --test 'tests/*.test.mjs'` with Icarus Verilog and Universal Ctags on `PATH` for the real-tool tests.
 3. Run `winc plugin check plugins/verilog` to validate the manifest.
+
+```sh
+node scripts/stage-winc-runtime.mjs plugins/verilog/.winc-bin NODE-LICENSE
+```
+
+[Official Node.js license](https://github.com/nodejs/node/blob/v24.21.0/LICENSE)
 
 ## Packaging
 
