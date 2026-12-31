@@ -2,7 +2,13 @@
 
 在 Winc 編輯 Verilog 與 SystemVerilog、即時檢查未儲存的程式碼、執行測試平台，也可以在同一個視窗查看波形。這份說明適用於 `feat/marketplace-verilog-parity`。
 
-![Winc 在尚未存檔的 SystemVerilog 示範檔中標示語法錯誤](images/preview.png)
+![Winc 即時診斷、模糊補全與模板預覽](images/preview-editing.gif)
+
+![條件對齊與 Ctags 定義預覽](images/preview-format-peek.gif)
+
+![波形游標與縮放](images/preview-waveform.gif)
+
+[靜態截圖](images/preview.png)
 
 ## 安裝與更新
 

@@ -2,7 +2,13 @@
 
 Edit Verilog and SystemVerilog in Winc, check unsaved code, run testbenches, and inspect waveforms. This guide describes the `feat/marketplace-verilog-parity` branch.
 
-![Winc marks a syntax error in an unsaved, synthetic SystemVerilog file](images/preview.png)
+![Live diagnostics, fuzzy completion, and a template preview](images/preview-editing.gif)
+
+![Conditional alignment and Ctags Peek](images/preview-format-peek.gif)
+
+![Waveform cursors and zoom](images/preview-waveform.gif)
+
+[Still image](images/preview.png)
 
 ## Install and update
 

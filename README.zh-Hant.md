@@ -4,7 +4,9 @@
 
 這個 [Winc](https://winc.si) 外掛可以編輯 Verilog 和 SystemVerilog、在打字時提示錯誤、執行 Icarus 測試平台，以及檢視波形。安裝、設定與各項權限請看[外掛說明](plugins/verilog/README.zh-Hant.md)。
 
-![Winc 在尚未存檔的 SystemVerilog 示範檔第 2 行標示語法錯誤](plugins/verilog/images/preview.png)
+![Winc 即時診斷、模糊補全與模板預覽](plugins/verilog/images/preview-editing.gif)
+
+[條件對齊與 Ctags 定義預覽](plugins/verilog/images/preview-format-peek.gif) · [波形游標與縮放](plugins/verilog/images/preview-waveform.gif) · [靜態截圖](plugins/verilog/images/preview.png)
 
 ## 開發
 

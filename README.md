@@ -4,7 +4,9 @@ English · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-CN.md)
 
 A [Winc](https://winc.si) plugin for editing Verilog and SystemVerilog, checking code as you type, running Icarus testbenches, and viewing waveforms. See the [plugin guide](plugins/verilog/README.md) for installation, settings, and permissions.
 
-![Winc showing a syntax diagnostic on line 2 of a synthetic, unsaved SystemVerilog file](plugins/verilog/images/preview.png)
+![Live diagnostics, fuzzy completion, and a template preview](plugins/verilog/images/preview-editing.gif)
+
+[Conditional alignment and Ctags Peek](plugins/verilog/images/preview-format-peek.gif) · [Waveform cursors and zoom](plugins/verilog/images/preview-waveform.gif) · [Still image](plugins/verilog/images/preview.png)
 
 ## Development
 

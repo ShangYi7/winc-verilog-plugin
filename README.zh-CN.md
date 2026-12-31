@@ -4,7 +4,9 @@
 
 这个 [Winc](https://winc.si) 插件可以编辑 Verilog 和 SystemVerilog、在输入时提示错误、运行 Icarus 测试平台，以及查看波形。安装、设置和所需权限请看[插件说明](plugins/verilog/README.zh-CN.md)。
 
-![Winc 在尚未保存的 SystemVerilog 示例第 2 行标出语法错误](plugins/verilog/images/preview.png)
+![Winc 实时诊断、模糊补全与模板预览](plugins/verilog/images/preview-editing.gif)
+
+[条件对齐与 Ctags 定义预览](plugins/verilog/images/preview-format-peek.gif) · [波形光标与缩放](plugins/verilog/images/preview-waveform.gif) · [静态截图](plugins/verilog/images/preview.png)
 
 ## 开发
 

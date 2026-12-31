@@ -2,6 +2,14 @@
 
 ## 2026-12-31（開發中）
 
+- 在三語首頁和外掛說明放入獨立 Winc 的實機錄影。使用合成 SystemVerilog 範例錄下未儲存診斷、模糊補全、模板預覽、條件對齊、Ctags 定義預覽和雙游標波形操作，並將三支 GIF 納入外掛 ZIP。
+- 檢查輸出的 GIF 畫格及六份 README 的連結。39 項測試通過，外掛檢查與打包皆為 0 個錯誤、0 個警告。
+- 修改檔案
+  - `README.md`、`README.zh-Hant.md`、`README.zh-CN.md`
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`
+  - `plugins/verilog/images/preview-editing.gif`、`plugins/verilog/images/preview-format-peek.gif`、`plugins/verilog/images/preview-waveform.gif`
+  - `plugins/verilog/plugin.json`、`plugins/verilog/CHANGELOG.md`
+
 - 補上 GitHub 首頁與 Winc 外掛說明的英文、繁體中文和簡體中文入口，整理開發版安裝與更新、各項設定、權限、已驗證功能和目前限制。保留 `0.14.0` 版號，並標明已發佈 ZIP 與這個開發分支的差異。
 - 收錄由獨立 Winc 和合成 SystemVerilog 範例擷取的預覽圖。補上外掛現有授權聲明與 Verible 第三方授權入口，打包時一併附上預覽與功能對照。
 - 確認三語外掛說明都涵蓋 27 項設定，47 個相對連結有對應檔案。39 項測試通過，Winc 外掛檢查與打包皆為 0 個錯誤、0 個警告。
