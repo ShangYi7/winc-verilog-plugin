@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { basename, dirname, extname, relative } from "node:path";
+import { basename, dirname, extname, relative, resolve } from "node:path";
 import { completionProvider, KIND } from "./completion.mjs";
 import { buildDoctorPageNodes, runDoctor } from "./doctor.mjs";
 import { formatVerilogSource } from "./formatter.mjs";
@@ -422,6 +422,18 @@ function renderPeek(tab, data) {
   notify("winc/render", { page: PEEK_PAGE, tab, wide: true, nodes });
 }
 
+/** Winc 0.4.0 的外掛開檔通知新增原始碼分頁時可能讓分頁列崩潰。同檔只定位，不開新分頁。 */
+async function navigateCtagsDefinition(target, root) {
+  const active = await requestHost("winc/getEditor").catch(() => null);
+  const pathKey = (path) => process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+  if (active?.path && pathKey(active.path) === pathKey(target.path)) {
+    notify("winc/openFile", { path: active.path, line: target.line, column: 1, view: "text" });
+    return;
+  }
+  const path = root ? relative(root, target.path) : target.path;
+  notify("winc/notify", { message: t("msg.ctags_open_location", { location: `${path}:${target.line}:1` }), kind: "info" });
+}
+
 async function handleCtagsAction(action, context) {
   const ctagsPath = getCtagsPath();
   const contextPath = context?.path || "";
@@ -454,7 +466,7 @@ async function handleCtagsAction(action, context) {
     });
     if (typeof picked?.index === "number" && res.symbols[picked.index]) {
       const target = res.symbols[picked.index];
-      notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+      await navigateCtagsDefinition(target, root);
     }
     return;
   }
@@ -501,7 +513,7 @@ async function handleCtagsAction(action, context) {
         if (typeof picked?.index !== "number") return;
         target = res.matches[picked.index];
       }
-      notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+      if (target) await navigateCtagsDefinition(target, root);
       return;
     }
 
@@ -526,7 +538,7 @@ async function handleCtagsAction(action, context) {
     });
     if (typeof picked?.index === "number" && res.matches[picked.index]) {
       const target = res.matches[picked.index];
-      notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+      await navigateCtagsDefinition(target, root);
     }
     return;
   }
@@ -688,7 +700,7 @@ function dispatch({ id, method, params = {}, result, error }) {
     } else if (peekData && /^peek-jump-\d+$/.test(params.id ?? "")) {
       const idx = Number(params.id.slice(10));
       const target = peekData.matches?.[idx];
-      if (target) notify("winc/openFile", { path: target.path, line: target.line, column: 1, view: "text" });
+      if (target) void navigateCtagsDefinition(target, peekData.root);
     } else {
       const state = tabs.get(params.tab);
       if (state) clicked(params.tab, state, params.id);

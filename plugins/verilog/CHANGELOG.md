@@ -2,6 +2,11 @@
 
 ## 2026-12-31（開發中）
 
+- 修正從 Ctags Peek 或定義選單選取跨檔結果時，Winc 0.4.0 可能直接結束程序。Ctags 導覽只會在目前檔案自動定位，跨檔改顯示可輸入 Winc「前往檔案」的路徑與行號。
+- 修改檔案
+  - `plugins/verilog/open-waveform.mjs`、`plugins/verilog/i18n.mjs`、`tests/plugin-e2e.test.mjs`
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/CHANGELOG.md`
+
 - 在三語首頁和外掛說明放入獨立 Winc 的實機錄影。使用合成 SystemVerilog 範例錄下未儲存診斷、模糊補全、模板預覽、條件對齊、Ctags 定義預覽和雙游標波形操作，並將三支 GIF 納入外掛 ZIP。
 - 檢查輸出的 GIF 畫格及六份 README 的連結。39 項測試通過，外掛檢查與打包皆為 0 個錯誤、0 個警告。
 - 修改檔案

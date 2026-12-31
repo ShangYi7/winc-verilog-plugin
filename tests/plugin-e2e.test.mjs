@@ -85,6 +85,55 @@ function startPluginHost() {
   };
 }
 
+test("Ctags 只在目前文件內自動定位，避免 Winc 跨檔開啟時崩潰", async () => {
+  const root = mkdtempSync(join(tmpdir(), "winc-ctags-navigation-"));
+  const current = join(root, "demo.sv");
+  const other = join(root, "counter.sv");
+  const source = "module demo;\n  counter cross_file();\n  helper this_file();\nendmodule\n\nmodule helper;\nendmodule\n";
+  const countSource = "module counter;\nendmodule\n";
+  writeFileSync(current, source);
+  writeFileSync(other, countSource);
+  const host = startPluginHost();
+  const active = (path, line) => ({ path, selections: [{ start: { line, column: 5 } }] });
+  let editor = active(current, 2);
+  let switchOnPick = false;
+  host.setHostResponder((request) => {
+    if (request.method === "winc/getEditor") return editor;
+    if (request.method === "winc/showPick") {
+      if (switchOnPick) editor = active(other, 1);
+      return { index: 0 };
+    }
+  });
+  const act = (action) => host.sendNotification("winc/action", { action, context: { path: current } });
+  const location = (name, offset = 0) => host.waitForNotification((message) =>
+    host.notifications.indexOf(message) >= offset && message.method === "winc/notify" && message.params.message.includes(name));
+  try {
+    host.sendNotification("winc/initialize", { locale: "en-US", workspace: { path: root } });
+    act("ctags-peek-definition");
+    await location("counter.sv:1:1");
+    act("ctags-goto-definition");
+    const firstCount = host.notifications.length;
+    await location("counter.sv:1:1", firstCount);
+    assert.equal(host.notifications.some((message) => message.method === "winc/openFile"), false);
+
+    editor = active(current, 3);
+    act("ctags-peek-definition");
+    const same = await host.waitForNotification((message) => message.method === "winc/openFile");
+    assert.deepEqual(same.params, { path: current, line: 6, column: 1, view: "text" });
+
+    editor = active(current, 3);
+    switchOnPick = true;
+    act("ctags-peek-definition");
+    await location("demo.sv:6:1");
+    assert.equal(host.notifications.filter((message) => message.method === "winc/openFile").length, 1);
+    assert.equal(readFileSync(current, "utf8"), source);
+    assert.equal(readFileSync(other, "utf8"), countSource);
+  } finally {
+    host.child.kill();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("[端對端主行程] 開檔淡化、真實 iverilog 診斷、輸入 ass 接受 assign、Ctags 實例化與 Doctor 只讀驗證", async () => {
   const dir = mkdtempSync(join(tmpdir(), "winc-e2e-"));
   const svFile = join(dir, "top.sv");
