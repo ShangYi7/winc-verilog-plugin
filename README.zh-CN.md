@@ -10,7 +10,7 @@
 
 ## 开发
 
-[v0.15.0 发布页](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1)提供手动安装 ZIP。以下步骤用于开发。
+[v0.15.0 发布页](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.3)提供手动安装 ZIP。以下步骤用于开发。
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git

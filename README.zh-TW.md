@@ -12,7 +12,7 @@
 
 Winc 0.4.0 即使已啟用繁體中文語言包，仍會用 `zh-CN` 選擇外掛總覽、設定名稱與 README。可在 GitHub 直接開啟上方的繁中說明。外掛執行時會另外辨識繁中介面，套用繁中的選單、訊息與模板說明。
 
-[v0.15.0 發佈頁](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1)提供手動安裝 ZIP。下列步驟用於開發。
+[v0.15.0 發佈頁](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.3)提供手動安裝 ZIP。下列步驟用於開發。
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git

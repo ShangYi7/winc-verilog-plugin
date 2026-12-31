@@ -10,7 +10,7 @@ A [Winc](https://winc.si) plugin for editing Verilog and SystemVerilog, checking
 
 ## Development
 
-The [v0.15.0 release](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.1) provides a ZIP for manual installation. The steps here are for development.
+The [v0.15.0 release](https://github.com/ShangYi7/winc-verilog-plugin/releases/tag/v0.15.3) provides a ZIP for manual installation. The steps here are for development.
 
 ```sh
 git clone --branch feat/marketplace-verilog-parity https://github.com/ShangYi7/winc-verilog-plugin.git

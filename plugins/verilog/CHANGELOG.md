@@ -1,5 +1,12 @@
 # 更新紀錄
 
+## 2027-01-01（0.15.3 發佈）
+
+- 正式安裝改用 0.15.3 的六平台執行封裝。重新下載核對 SHA-256、大小、外掛程式與授權，並更新三語安裝連結。
+- 修改檔案
+  - `README.md`、`README.zh-CN.md`、`README.zh-TW.md`
+  - `plugins/verilog/plugin.json`、`plugins/verilog/README.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/README.zh-TW.md`、`plugins/verilog/CHANGELOG.md`
+
 ## 2026-12-31（0.15.3）
 
 - 普通 `.f` 檔案交回 Winc 的 Fortran 高亮。保留 `.fl`、`.flist`、`iverilog.f` 和 `verible.filelist` 的 Verilog 清單辨識與高亮。
