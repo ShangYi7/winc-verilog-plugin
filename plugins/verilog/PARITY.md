@@ -99,3 +99,9 @@ else                {VGA_R, VGA_G, VGA_B} <= C_BLACK;
 獨立 Winc 以 Enter 和滑鼠選取 Peek 的跨檔結果時，都在收到 `winc/openFile` 後於 `top_bar.rs:368` 發生陣列索引越界並結束程序。同檔定位和只接收選取結果的對照組仍正常。只傳檔案路徑或延後開檔也可重現。外掛因此只在目前檔案定位，跨檔改提供 `路徑:行:欄`，可輸入 Winc 原生「前往檔案」。 [Winc 0.4.0 分頁列程式碼](https://github.com/DEEIX-AI/Winc/blob/v0.4.0/crates/winc-app/src/view/workspace/top_bar.rs#L368) · [Winc 前往檔案說明](https://winc.si/manual/opening-files/)
 
 修正後用同樣的 Enter 與滑鼠測試保留的未存檔內容。四種組合都保留原程序和視窗，同檔跳到定義行，跨檔顯示位置並維持目前文件。40 項測試通過，外掛檢查回報 0 個錯誤、0 個警告，既有權限維持不變。
+
+## 保留同一行的連接埠
+
+格式化會保留同一方向宣告中原本排在同一行的名稱，例如 `input [3:0] x, y,`、`input clk, rst,` 和 `output VGA_HS, VGA_VS,`。外掛先比對格式化前後的標頭語元，只將名稱間的換行換成空格。遇到註解或超過欄寬時保留格式化器的結果，範圍模式只處理目標行。
+
+獨立 Winc 已用背景滑鼠驗證全文、選取範圍、Git 變更行及儲存時格式化。儲存結果通過 Icarus 編譯。43 項測試通過，外掛檢查與打包皆為 0 個錯誤、0 個警告。

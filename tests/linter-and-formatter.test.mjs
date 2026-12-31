@@ -569,6 +569,103 @@ test("VGA 條件鏈精確對齊且可關閉，保留範圍、欄寬限制和不�
   }
 });
 
+const GROUPED_PORT_SOURCE = [
+  "module hit_check (",
+  "  input [3:0] x, y,",
+  "  output [3:0] target",
+  ");",
+  "  assign target = x + y;",
+  "endmodule",
+  "module lab (",
+  "  input clk, rst,",
+  "  output VGA_HS, VGA_VS,",
+  "  output alive",
+  ");",
+  "  assign VGA_HS = clk;",
+  "  assign VGA_VS = rst;",
+  "  assign alive = clk;",
+  "endmodule",
+  "",
+].join("\n");
+
+test("各格式化入口還原原稿同列的連接埠名稱，保留語元與混合換行", () => {
+  const source = GROUPED_PORT_SOURCE.replace("module lab (\n", "module lab (\r\n");
+  const split = (text) => text.replace("x, y,", "x,\n    y,")
+    .replace("clk, rst,", "clk,\n    rst,").replace("VGA_HS, VGA_VS,", "VGA_HS,\n    VGA_VS,");
+  for (const formatter of ["builtin", "verible-verilog-format", "verilog-format", "istyle"]) {
+    const runner = (_command, args, input) => {
+      if (args[0] === "-f") writeFileSync(args[1], split(readFileSync(args[1], "utf8")));
+      return { status: 0, stdout: input ? split(input) : "" };
+    };
+    const settings = { formatter };
+    const result = formatVerilogSource(source, settings, { runner });
+    assert.equal(result.ok, true, result.error);
+    assert.match(result.text, /x, y,\n/);
+    assert.match(result.text, /clk, rst,\n/);
+    assert.match(result.text, /VGA_HS, VGA_VS,\n/);
+    assert.equal(result.text.replace(/\s/g, ""), source.replace(/\s/g, ""));
+    assert.equal(result.text.match(/\r\n|\n/g).join(""), source.match(/\r\n|\n/g).join(""));
+    assert.equal(formatVerilogSource(result.text, settings, { runner }).text, result.text);
+  }
+});
+
+test("連接埠分組不跨越原有換行、註解或欄寬，且不修補格式化器改過的語元", () => {
+  const source = GROUPED_PORT_SOURCE.replace("x, y,", "x, y, // 保留註解位置")
+    .replace("VGA_HS, VGA_VS,", "VGA_HS,\n  VGA_VS,");
+  const output = source.replace("x, y,", "x,\n    y,").replace("clk, rst,", "clk,\n    rst,");
+  const settings = { formatter: "verible-verilog-format" };
+  const runner = () => ({ status: 0, stdout: output });
+  assert.equal(formatVerilogSource(source, settings, { runner }).text, output.replace("clk,\n    rst,", "clk, rst,"));
+  assert.equal(formatVerilogSource(source, { ...settings, formatterArguments: "--column_limit=12" }, { runner }).text, output);
+
+  const changed = output.replace("rst,", "duplicate_rst,");
+  assert.equal(formatVerilogSource(source, settings, { runner: () => ({ status: 0, stdout: changed }) }).text, changed);
+});
+
+test("真實 Verible 保留向量與純量連接埠分組，選取和 Git 模式只改目標行", {
+  skip: process.platform !== "win32" || process.arch !== "x64",
+}, () => {
+  const root = mkdtempSync(join(tmpdir(), "winc-grouped-ports-"));
+  const path = join(root, "grouped.sv");
+  const options = { filePath: path, workspaceRoot: root, detector: () => ({ found: false }) };
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "core.autocrlf=false", ...args], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
+  };
+  try {
+    git("init", "-q");
+    const before = GROUPED_PORT_SOURCE.replace("x, y,", "x, original_y,");
+    writeFileSync(path, before);
+    git("add", ".");
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+    const full = formatVerilogSource(GROUPED_PORT_SOURCE, {}, options);
+    assert.equal(full.ok, true, full.error);
+    assert.equal(full.source, "bundled");
+    assert.ok(full.text.startsWith("module hit_check (\n    input  [3:0] x, y,\n    output [3:0] target\n);"));
+    assert.match(full.text, /    input  clk, rst,\n    output VGA_HS, VGA_VS,/);
+    assert.equal(formatVerilogSource(full.text, {}, options).text, full.text);
+
+    const selection = selectedLines({ start: { line: 2, column: 1 }, end: { line: 3, column: 1 } });
+    const changed = gitChangedLineRanges(path, GROUPED_PORT_SOURCE);
+    assert.deepEqual(changed, selection);
+    for (const ranges of [selection, changed]) {
+      const scoped = formatVerilogSource(GROUPED_PORT_SOURCE, {}, { ...options, ranges });
+      assert.equal(scoped.ok, true, scoped.error);
+      assert.equal(scoped.text, GROUPED_PORT_SOURCE.replace("  input [3:0]", "    input [3:0]"));
+      assert.equal(scoped.edits.length, 1);
+    }
+    assert.equal(readFileSync(path, "utf8"), before);
+    for (const [name, text] of [["original", GROUPED_PORT_SOURCE], ["formatted", full.text]]) {
+      const fixture = join(root, name + ".sv");
+      writeFileSync(fixture, text);
+      const compiled = spawnSync("iverilog", ["-g2012", "-tnull", fixture], { encoding: "utf8" });
+      assert.equal(compiled.status, 0, compiled.stderr || compiled.error?.message);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("Git 變更行包含巢狀路徑的未儲存新增與修改，略過純刪除", () => {
   const dir = mkdtempSync(join(tmpdir(), "winc-formatter-git-"));
   try {

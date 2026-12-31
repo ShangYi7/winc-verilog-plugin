@@ -2,6 +2,11 @@
 
 ## 2026-12-31（開發中）
 
+- 保留同一連接埠宣告原本同列的名稱，例如 `input [3:0] x, y,` 與 `input clk, rst,`。格式化後先比對標頭語元，再將符合條件的名稱間換行換回空格。遇到註解或超過欄寬時保留格式化器的換行。
+- 修改檔案
+  - `plugins/verilog/formatter.mjs`、`plugins/verilog/formatter-ports.mjs`、`plugins/verilog/plugin.json`、`tests/linter-and-formatter.test.mjs`
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-Hant.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/CHANGELOG.md`、`plugins/verilog/PARITY.md`
+
 - 修正從 Ctags Peek 或定義選單選取跨檔結果時，Winc 0.4.0 可能直接結束程序。Ctags 導覽只會在目前檔案自動定位，跨檔改顯示可輸入 Winc「前往檔案」的路徑與行號。
 - 修改檔案
   - `plugins/verilog/open-waveform.mjs`、`plugins/verilog/i18n.mjs`、`tests/plugin-e2e.test.mjs`

@@ -182,6 +182,7 @@
       "linter.mjs",
       "live-lint.mjs",
       "formatter.mjs",
+      "formatter-ports.mjs",
       "formatter-scope.mjs",
       "formatter-style.mjs",
       "vendor/verible/LICENSE",

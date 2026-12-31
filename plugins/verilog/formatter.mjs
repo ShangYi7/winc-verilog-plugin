@@ -7,6 +7,7 @@ import { resolveBestFormatter } from "./auto-detect.mjs";
 import { alignVerilogConditionalAssignments, formatVerilogBuiltin, trimVerilogLineEnds } from "./builtin-formatter.mjs";
 import { t } from "./i18n.mjs";
 import { scopedFormatEdits } from "./formatter-scope.mjs";
+import { preserveGroupedPorts } from "./formatter-ports.mjs";
 import { veribleStyleArguments } from "./formatter-style.mjs";
 
 const DEFAULT_COMMANDS = {
@@ -81,8 +82,9 @@ export function formatVerilogSource(text, settings = {}, options = {}) {
   const ranges = options.ranges;
   let columnLimit = 100;
   const success = (output) => {
-    const cleaned = keepLineEndings(text, trimVerilogLineEnds(output, ranges), ranges);
     const tabSize = Math.max(1, Math.min(16, Math.trunc(Number(options.editor?.tabSize)) || 4));
+    const grouped = preserveGroupedPorts(text, output, { ranges, columnLimit, tabSize });
+    const cleaned = keepLineEndings(text, trimVerilogLineEnds(grouped, ranges), ranges);
     const formatted = effective.alignConditionalAssignments !== false
       ? alignVerilogConditionalAssignments(cleaned, { ranges, columnLimit, tabSize }) : cleaned;
     try {
