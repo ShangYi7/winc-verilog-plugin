@@ -69,6 +69,7 @@ function requestHost(method, params = {}, timeoutMs = 15000) {
 }
 
 let pluginSettings = {};
+let reportedLocale;
 let workspaceRoot = "";
 
 function getCtagsPath() {
@@ -609,13 +610,15 @@ function dispatch({ id, method, params = {}, result, error }) {
     return true;
   }
   if (method === "winc/initialize") {
-    setLocale(params.locale);
+    reportedLocale = params.locale;
+    setLocale(reportedLocale);
     if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
     if (typeof params.workspace?.path === "string") workspaceRoot = params.workspace.path;
     return true;
   }
   if (method === "winc/settingsChanged") {
-    if (typeof params.locale === "string") setLocale(params.locale);
+    reportedLocale = params.locale ?? reportedLocale;
+    setLocale(reportedLocale);
     wsCtagsCache = { root: "", time: 0, symbols: [] };
     if (params.settings && typeof params.settings === "object") pluginSettings = { ...params.settings };
     else if (params && typeof params === "object") pluginSettings = { ...pluginSettings, ...params };

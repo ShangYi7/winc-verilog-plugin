@@ -1,6 +1,6 @@
 # Winc Verilog
 
-[English](README.md) · [繁體中文](README.zh-Hant.md) · 简体中文
+[English](README.md) · [繁體中文](README.zh-TW.md) · 简体中文
 
 这个 [Winc](https://winc.si) 插件可以编辑 Verilog 和 SystemVerilog、在输入时提示错误、运行 Icarus 测试平台，以及查看波形。安装、设置和所需权限请看[插件说明](plugins/verilog/README.zh-CN.md)。
 

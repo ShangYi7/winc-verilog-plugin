@@ -80,7 +80,3 @@ Winc 0.4.0 可以手动安装 ZIP。社区代码插件需要高于 0.4.0 的 Win
 - 已在 Windows x64 的独立 Winc 验证主要编辑流程。WSL 内的 Verilator／Slang、部分商用工具、外部波形查看器与语言服务器的真实环境验证仍有缺口。
 
 [插件许可](LICENSE) · [Verible 许可、第三方声明与 SHA-256](vendor/verible/NOTICE.md) · [更新记录](CHANGELOG.md) · [验证范围与功能对照](PARITY.md)
-
-## 其他语言
-
-Winc 插件概览的链接可能显示成纯文字。可从已安装插件的 `⋯` 菜单打开 README 页面，或直接在 GitHub 选择 [English](README.md) 或 [繁體中文](README.zh-Hant.md)。

@@ -3,63 +3,61 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /**
- * 將任意 locale 字串正規化為支援的語系代碼：zh-CN、zh-TW 或 en-US。
- * @param {string | null | undefined} raw 原始語系字串
- * @returns {"zh-CN" | "zh-TW" | "en-US"} 正規化語系
+ * 將台灣、香港、澳門或明確指定繁體的標籤對應到台灣繁中。
+ * @param {string | null | undefined} raw
  */
 export function normalizeLocale(raw) {
-  const s = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
-  if (!s) return "en-US";
-  if (s === "yue" || s.startsWith("yue-")) return s.includes("hans") ? "zh-CN" : "zh-TW";
-  if (s === "zh" || s.startsWith("zh-")) {
-    if (s.includes("tw") || s.includes("hk") || s.includes("mo") || s.includes("hant")) return "zh-TW";
-    return "zh-CN";
+  const tag = String(raw ?? "").trim().replace(/_/g, "-").split("@", 1)[0];
+  try {
+    const { language, script, region } = new Intl.Locale(tag);
+    if (language === "zh" || language === "yue") {
+      const traditional = script ? script === "Hant" : language === "yue" || ["TW", "HK", "MO"].includes(region ?? "");
+      return traditional ? "zh-TW" : "zh-CN";
+    }
+  } catch {
+    // 無效或空白的語系標籤沿用英文預設。
   }
   return "en-US";
 }
 
 /**
- * 從目前執行環境的 Winc 設定檔（只讀）偵測 Winc UI 語言。
- * @returns {string} 偵測到的語言代碼或空字串
+ * 從 Winc 的一般使用者設定讀取語言。只讀取固定檔案，避免從工作區推斷介面語言。
+ * @returns {string | null}
  */
 export function readWincConfigLocale() {
-  const candidates = [];
-  if (process.platform === "win32" && process.env.APPDATA) {
-    candidates.push(join(process.env.APPDATA, "winc", "config.json"));
-  } else {
-    if (process.env.XDG_CONFIG_HOME) candidates.push(join(process.env.XDG_CONFIG_HOME, "winc", "config.json"));
-    candidates.push(join(homedir(), ".config", "winc", "config.json"));
-    candidates.push(join(homedir(), "Library", "Application Support", "winc", "config.json"));
+  const home = homedir();
+  const directory = process.platform === "win32"
+    ? process.env.APPDATA || process.env.HOME || home
+    : process.platform === "darwin"
+      ? join(home, "Library", "Application Support")
+      : process.env.XDG_CONFIG_HOME || join(home, ".config");
+  try {
+    // Winc 允許在設定中加註解與行尾逗號。保留引號內的 URL、斜線和逗號。
+    const source = readFileSync(join(directory, "winc", "config.json"), "utf8");
+    const withoutComments = source.replace(/("(?:\\[\s\S]|[^"\\])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (_, literal) => literal ?? " ");
+    const json = withoutComments.replace(/("(?:\\[\s\S]|[^"\\])*")|,(?=\s*[}\]])/g, (_, literal) => literal ?? "");
+    const value = JSON.parse(json.trim())?.language;
+    return typeof value === "string" && value.trim() ? value.trim() : "auto";
+  } catch (error) {
+    return error?.code === "ENOENT" ? "auto" : null;
   }
-  for (const cfgPath of candidates) {
-    try {
-      const data = JSON.parse(readFileSync(cfgPath, "utf8").replace(/^\uFEFF/, ""));
-      if (typeof data?.language === "string" && data.language.trim()) {
-        return data.language.trim();
-      }
-    } catch {
-      // 設定檔不存在或不可讀時靜默回落
-    }
-  }
-  return "";
 }
 
 /**
- * 偵測目前生效的語系：優先使用顯式傳入值 → WINC_LOCALE/WINC_LANGUAGE → Winc config.json → 系統語系 → en-US。
- * @param {string | null | undefined} [explicit] Winc initialize 傳入的語系
- * @returns {"zh-CN" | "zh-TW" | "en-US"}
+ * 保留 Winc 回報的語言。只有舊版把繁中折回簡中時，才依明確設定或自動語言還原。
+ * @param {string | null | undefined} [reported]
+ * @param {string | null} [configured]
+ * @param {string} [systemLocale]
  */
+export function resolveWincLocale(reported, configured = readWincConfigLocale(), systemLocale = Intl.DateTimeFormat().resolvedOptions().locale) {
+  const preferred = configured === "auto" ? systemLocale : configured;
+  const selected = normalizeLocale(reported);
+  if (selected === "zh-CN" && normalizeLocale(preferred) === "zh-TW") return "zh-TW";
+  return reported ? selected : normalizeLocale(preferred || systemLocale);
+}
+
 export function detectLocale(explicit) {
-  const configured = readWincConfigLocale();
-  // Winc 0.4.0 的內建語系可能將使用者指定的繁體標籤折回 zh-CN。
-  if (normalizeLocale(explicit) === "zh-CN" && normalizeLocale(configured) === "zh-TW") return "zh-TW";
-  const raw = explicit
-    || process.env.WINC_LOCALE
-    || process.env.WINC_LANGUAGE
-    || (configured === "auto" ? "" : configured)
-    || Intl.DateTimeFormat().resolvedOptions().locale
-    || "en-US";
-  return normalizeLocale(raw);
+  return resolveWincLocale(explicit || process.env.WINC_LOCALE || process.env.WINC_LANGUAGE);
 }
 
 const MESSAGES = {
@@ -1044,12 +1042,12 @@ const MESSAGES = {
     "wave.peek_jump": "显示定义位置",
   },
   "zh-TW": {
-    "tool.format_diff_limit": "變更行太多，無法安全套用，已保留原文件。",
-    "tool.format_scope": "格式化結果包含指定行以外的變更，已保留原文件。",
+    "tool.format_diff_limit": "變更行太多，無法安全套用，已保留原檔案。",
+    "tool.format_scope": "格式化結果包含指定行以外的變更，已保留原檔案。",
     "tool.format_git": "請開啟 Git 工作區內已儲存的 HDL 檔案，並確認 Git 已加入 PATH。",
     "tool.format_style": "不支援的 Verible 格式化選項或值：{flag}。",
     "tool.format_flagfile": "Verible 風格檔案須位於工作區內，且不超過 16 KiB。",
-    "tool.format_empty": "文件有內容，但格式化工具傳回空白。",
+    "tool.format_empty": "檔案有內容，但格式化工具傳回空白。",
     "tool.format_no_changes": "沒有需要格式化的變更行。",
     "doctor.row.formatter_source": "格式化工具來源",
     "doctor.row.formatter_timeout": "格式化逾時",
@@ -1409,7 +1407,7 @@ const MESSAGES = {
     "msg.no_modules_ws": "工作區中找不到任何模組宣告。",
     "msg.instantiated": "已插入模組 {name} 的具名實例。",
     "msg.line_num": "第 {line} 行",
-    "msg.pick_symbol_title": "文件符號（{file}）",
+    "msg.pick_symbol_title": "檔案符號（{file}）",
     "msg.pick_symbol_placeholder": "輸入符號名稱篩選…",
     "msg.pick_def_title": "跳轉到「{symbol}」定義",
     "msg.pick_peek_title": "預覽定義（Peek）：{symbol}",

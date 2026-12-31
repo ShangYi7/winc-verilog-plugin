@@ -80,7 +80,3 @@ Winc 0.4.0 可手動安裝 ZIP。社群程式碼外掛需要比 0.4.0 更新的 
 - 已在 Windows x64 的獨立 Winc 驗證主要編輯流程。WSL 內的 Verilator／Slang、部分商用工具、外部波形檢視器與語言伺服器的實機驗證仍有缺口。
 
 [外掛授權](LICENSE) · [Verible 授權、第三方聲明與 SHA-256](vendor/verible/NOTICE.md) · [更新紀錄](CHANGELOG.md) · [驗證範圍與功能對照](PARITY.md)
-
-## 其他語言
-
-Winc 外掛概覽的連結可能顯示成純文字。可從已安裝外掛的 `⋯` 選單打開 README 分頁，或直接在 GitHub 選擇 [English](README.md) 或 [简体中文](README.zh-CN.md)。

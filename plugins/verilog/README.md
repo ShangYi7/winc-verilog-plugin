@@ -80,7 +80,3 @@ Live lint passes the unsaved buffer to a local tool through a temporary copy or 
 - The main editing flows were tested in an isolated Winc on Windows x64. Verilator and Slang inside WSL, some commercial tools, external waveform viewers, and language servers have gaps in real-tool testing.
 
 [Plugin license](LICENSE) · [Verible license, notices, and SHA-256](vendor/verible/NOTICE.md) · [Changelog](CHANGELOG.md) · [Verified behavior and feature comparison](PARITY.md)
-
-## Other languages
-
-Winc's plugin overview may display links as plain text. Open the README from the installed plugin's `⋯` menu or view the [繁體中文](README.zh-Hant.md) or [简体中文](README.zh-CN.md) guide on GitHub.

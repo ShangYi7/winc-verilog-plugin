@@ -1,5 +1,15 @@
 # 更新紀錄
 
+## 2026-12-31（0.15.2）
+
+- 還原 Winc 0.4.0 將繁中介面回報為簡中的執行時語系。讀取一般使用者設定的語言選擇，支援跟隨繁中系統，也保留明確選擇的簡中和英文。
+- 繁中說明統一採用 `zh-TW` 檔名。移除插件頁的手動切換語言段落，並在專案首頁說明 Winc 0.4.0 的總覽、清單及 README 仍使用內建語系的限制。
+- 修改檔案
+  - `README.md`、`README.zh-CN.md`、`README.zh-Hant.md`（更名為 `README.zh-TW.md`）
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/README.zh-Hant.md`（更名為 `plugins/verilog/README.zh-TW.md`）
+  - `plugins/verilog/CHANGELOG.md`、`plugins/verilog/plugin.json`、`plugins/verilog/i18n.mjs`、`plugins/verilog/open-waveform.mjs`、`tests/i18n.test.mjs`
+  - `plugins/verilog/locales/zh-TW.json`
+
 ## 2026-12-31（0.15.1）
 
 - 從乾淨的原始碼資料夾載入時可直接啟動。Windows 和 Unix 啟動腳本優先使用 Winc 已解開的 Node.js 封裝，開發資料夾則使用 PATH 上的 Node.js。既有的 Verible 和測試平台入口維持原有的路徑規則。
