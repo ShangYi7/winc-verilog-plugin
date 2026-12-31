@@ -110,6 +110,11 @@ export function resolveLintContext(filePath, settings = {}, workspaceRoot = "") 
   return { includeDirs: [...includeSet], defines, projectSources };
 }
 
+/** 讓 Icarus 按模組名稱載入同層的來源，避免把無關的測試平台加入編譯。 */
+export function iverilogSiblingLibraryArgs(fileDir) {
+  return ["-y", fileDir, "-Y", ".sv", "-Y", ".vl", "-Y", ".svp", "-Y", ".verilog"];
+}
+
 /**
  * 依據所選 Linter 建立命令、參數與工作目錄（xvlog / modelsim 自動配置暫存目錄）。
  * @param {"iverilog" | "verilator" | "modelsim" | "xvlog" | "slang" | "verible"} linter Linter 名稱
@@ -133,6 +138,7 @@ export function buildLinterCommand(linter, filePath, ctx = {}) {
         ...includeDirs.flatMap((d) => ["-I", d]),
         ...defines.flatMap((d) => ["-D", d]),
         ...extraArgs,
+        ...(ctx.libraryDir ? iverilogSiblingLibraryArgs(ctx.libraryDir) : []),
         filePath,
       ],
       cwd: fileDir,
@@ -389,8 +395,9 @@ function liveSources(filePath, ctx, args, linter, workspaceRoot) {
     }
   }
   // 保留原本在來源清單中的位置，因為巨集和套件可能依賴載入順序。
+  const useSiblingLibrary = !sources.size && !lists.length;
   if (!sources.has(sourceKey(filePath))) addSource(filePath);
-  return { sources: [...sources.values()], lintFlags };
+  return { sources: [...sources.values()], lintFlags, useSiblingLibrary };
 }
 
 /** 隨附工具只做單檔語法檢查，直接從標準輸入讀取，避免建立磁碟副本。 */
@@ -496,7 +503,13 @@ export function runLinter(filePath, settings = {}, options = {}) {
       source = linuxPath(source);
       includeDirs = includeDirs.map(linuxPath);
     }
-    const spec = buildLinterCommand(linter, source, { includeDirs, defines: ctx.defines, extraArgs: liveContext?.lintFlags ?? extraArgs, tempDir });
+    const useSiblingLibrary = liveContext?.useSiblingLibrary ??
+      (!ctx.projectSources.length && !extraArgs.some((arg) => /^-[fcF]/.test(arg)));
+    // 即時檢查的主檔在暫存目錄，模組庫仍必須指向原始來源的資料夾。
+    const libraryDir = linter === "iverilog" && useSiblingLibrary ? dirname(filePath) : undefined;
+    const spec = buildLinterCommand(linter, source, {
+      includeDirs, defines: ctx.defines, extraArgs: liveContext?.lintFlags ?? extraArgs, tempDir, libraryDir,
+    });
     if (live && linter !== "verible") {
       spec.args.splice(-1, 1, ...liveContext.sources.map((path) => sourceKey(path) === sourceKey(filePath)
         ? source : selected.inWsl ? linuxPath(path) : path));

@@ -1,7 +1,7 @@
 import { t } from "./i18n.mjs";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 
 const HDL_EXTENSIONS = new Set([".v", ".vh", ".vl", ".sv", ".svh", ".svp", ".vams", ".va"]);
 const SKIP_DIRS = new Set([".git", "node_modules", ".svn", ".hg", "xsim.dir", "obj_dir", "work", "graft"]);
@@ -244,7 +244,7 @@ export function wordAtPosition(text, line, column) {
 }
 
 /**
- * 查找指定符號的定義（目前檔案優先，其次工作區其他檔案）。
+ * 查找指定符號的定義（目前檔案、同層資料夾、工作區其他檔案依序優先）。
  * @param {string} symbolName 符號名稱
  * @param {{ currentFile?: string, workspaceRoot?: string, ctagsPath?: string }} context 查找情境
  * @returns {{ ok: boolean, matches: Array<object>, error?: string }}
@@ -273,6 +273,16 @@ export function findSymbolDefinitions(symbolName, context = {}) {
     for (const sym of ws.symbols) {
       if (sym.name === symbolName) add(sym);
     }
+  }
+  if (context.currentFile) {
+    const fileKey = (path) => process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+    const current = fileKey(context.currentFile);
+    const directory = dirname(current);
+    const rank = (path) => {
+      const key = fileKey(path);
+      return key === current ? 0 : dirname(key) === directory ? 1 : 2;
+    };
+    matches.sort((left, right) => rank(left.path) - rank(right.path));
   }
   return { ok: true, matches };
 }

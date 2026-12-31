@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { basename, dirname, extname } from "node:path";
+import { basename, dirname, extname, relative } from "node:path";
 import { completionProvider, KIND } from "./completion.mjs";
 import { buildDoctorPageNodes, runDoctor } from "./doctor.mjs";
 import { formatVerilogSource } from "./formatter.mjs";
@@ -410,7 +410,7 @@ function renderPeek(tab, data) {
     data.matches.slice(0, 8).forEach((m, idx) => {
       const ctx = readDefinitionContext(m.path, m.line, 4);
       nodes.push(row([
-        text(`${basename(m.path)}:${m.line}  [${m.kind}]${m.scope ? ` (${m.scope})` : ""}`),
+        text(`${data.root ? relative(data.root, m.path) : m.path}:${m.line}  [${m.kind}]${m.scope ? ` (${m.scope})` : ""}`),
         button(`peek-jump-${idx}`, t("wave.peek_jump")),
       ]));
       if (ctx.snippet) {
@@ -495,7 +495,7 @@ async function handleCtagsAction(action, context) {
           title: t("msg.pick_def_title", { symbol }),
           items: res.matches.map((m) => ({
             label: `${m.name} (${m.kind})`,
-            detail: `${basename(m.path)}:${m.line}${m.scope ? ` · ${m.scope}` : ""}`,
+            detail: `${relative(root, m.path)}:${m.line}${m.scope ? ` · ${m.scope}` : ""}`,
           })),
         });
         if (typeof picked?.index !== "number") return;
@@ -506,7 +506,7 @@ async function handleCtagsAction(action, context) {
     }
 
     // ctags-peek-definition
-    lastPeekData = { symbol, matches: res.matches };
+    lastPeekData = { symbol, matches: res.matches, root };
     if (peekTabs.size > 0) {
       for (const tabId of peekTabs.keys()) {
         peekTabs.set(tabId, lastPeekData);
@@ -516,7 +516,7 @@ async function handleCtagsAction(action, context) {
     const items = res.matches.map((m) => {
       const ctx = readDefinitionContext(m.path, m.line, 0);
       return {
-        label: `${basename(m.path)}:${m.line} [${m.kind}]`,
+        label: `${relative(root, m.path)}:${m.line} [${m.kind}]`,
         detail: ctx.declaration || formatHoverMarkdown(m).slice(0, 120),
       };
     });

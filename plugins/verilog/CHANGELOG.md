@@ -2,6 +2,12 @@
 
 ## 2026-12-31（開發中）
 
+- 修正 Icarus 檢查單一檔案時，把同資料夾的模組誤判為不存在。未指定專案來源或檔案清單時，透過模組庫按需載入與模組同名的來源，包含打字時的暫存內容。真正找不到的模組仍會提示。
+- Peek 和定義選單會顯示相對於工作區的路徑，同資料夾的定義優先，方便分辨不同專案裡的同名模組。
+- 修改檔案
+  - `plugins/verilog/linter.mjs`、`plugins/verilog/run-testbench.mjs`、`plugins/verilog/ctags.mjs`、`plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/README.md`、`plugins/verilog/PARITY.md`、`plugins/verilog/CHANGELOG.md`、`tests/linter-and-formatter.test.mjs`、`tests/ctags.test.mjs`
+
 - 移除格式化行尾的空格、Tab 和全形空格，包含行尾註解。將換行符號配回原文件，選取與 Git 變更行只整理目標行。iStyle 和 verilog-format 沒有行範圍時，由內建格式化處理該次選取。
 - 連續單行 `if`、`else if`、`else` 會預設對齊條件、賦值目標及運算子。遇到註解、字串、區塊、超過欄寬或只選到部分分支時維持原先排版。開關提供繁中、簡中及英文。
 - 修改檔案

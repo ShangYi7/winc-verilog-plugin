@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,6 +18,25 @@ import {
 } from "../plugins/verilog/ctags.mjs";
 
 const CTAGS_INFO = checkCtags("ctags");
+
+test("同名模組在不同專案資料夾時，優先列出目前檔案旁的定義", () => {
+  const root = mkdtempSync(join(tmpdir(), "winc-ctags-siblings-"));
+  try {
+    const local = join(root, "Lab11", "project");
+    const other = join(root, "Lab10", "project");
+    mkdirSync(local, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    const currentFile = join(local, "top.v");
+    writeFileSync(currentFile, "module top;\nVGA_Control vga();\nendmodule\n");
+    const paths = [local, other].map((dir) => join(dir, "VGA_Control.v"));
+    for (const path of paths) writeFileSync(path, "module VGA_Control;\nendmodule\n");
+    const result = findSymbolDefinitions("VGA_Control", { currentFile, workspaceRoot: root });
+    assert.equal(result.ok, true, result.error);
+    assert.deepEqual(result.matches.map((match) => match.path), paths);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
 
 test("本機 Universal Ctags 可執行且辨識為 Universal Ctags", () => {
   assert.equal(CTAGS_INFO.available, true, `ctags 應可用：${CTAGS_INFO.error}`);

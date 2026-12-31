@@ -1,6 +1,7 @@
 import { loadProject, PRECOMPILED_DUT } from "./project-settings.mjs";
 import { decodeToolOutput, normalizeDiagnostics } from "./diagnostics.mjs";
 import { detectProjectFacts, detectTool } from "./auto-detect.mjs";
+import { iverilogSiblingLibraryArgs } from "./linter.mjs";
 import { t } from "./i18n.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -80,7 +81,8 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
     const checkArgs = project
       ? sources
       : [...(precompiled ? ["-D", PRECOMPILED_DUT, resolvedDut] : []), activeSource];
-    return runTool("iverilog", ["-g2012", "-tnull", ...top, ...options, ...checkArgs], compileDirectory, write);
+      const library = project ? [] : iverilogSiblingLibraryArgs(workingDirectory);
+      return runTool("iverilog", ["-g2012", "-tnull", ...top, ...options, ...library, ...checkArgs], compileDirectory, write);
   }
   const dependencies = !project && fileList ? ["-f", fileList] : [];
   if (resolvedDut && !sources.includes(resolvedDut)) sources.push(resolvedDut);

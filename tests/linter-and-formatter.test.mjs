@@ -20,6 +20,27 @@ import { setTimeout as wait } from "node:timers/promises";
 
 setLocale("en-US");
 
+test("Icarus 開檔、存檔與未儲存檢查按需載入同層模組", () => {
+  const root = mkdtempSync(join(tmpdir(), "winc-sibling-lint-"));
+  try {
+    const file = join(root, "lab.v");
+    const disk = "module lab;\nVGA_Control vga();\nIR_RECEIVE ir();\nendmodule\n";
+    writeFileSync(file, disk);
+    writeFileSync(join(root, "VGA_Control.v"), "module VGA_Control; endmodule\n");
+    writeFileSync(join(root, "IR_RECEIVE.sv"), "module IR_RECEIVE; endmodule\n");
+    writeFileSync(join(root, "lab_tb.v"), "這個不相關的檔案不能一起編譯。\n");
+    const settings = { linter: "iverilog" };
+    assert.deepEqual(runLinter(file, settings).files[0].items, []);
+    assert.deepEqual(runLinter(file, settings, { text: disk, revision: 3 }).files[0].items, []);
+    const missing = runLinter(file, settings, { text: disk.replace("IR_RECEIVE", "MISSING"), revision: 4 });
+    assert.equal(missing.files[0].revision, 4);
+    assert.ok(missing.files[0].items.some((item) => item.start.line === 3 && /Unknown module type: MISSING/.test(item.message)));
+    assert.equal(readFileSync(file, "utf8"), disk);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 test("未儲存的 Icarus 內容取代清單內的原稿，含相對路徑、標頭與原始行號", () => {
   const root = mkdtempSync(join(tmpdir(), "winc-live project-"));
   try {
