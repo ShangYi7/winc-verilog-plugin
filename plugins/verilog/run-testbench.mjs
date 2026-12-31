@@ -51,24 +51,26 @@ function runTool(program, args, cwd, write) {
  * @param {string | undefined} sourcePath Winc 傳入的檔案絕對路徑
  * @returns {number} 編譯或模擬的結束碼
  */
-export function runTestbench(sourcePath, write = (text, error) => (error ? process.stderr : process.stdout).write(text), mode = "run", workspaceRoot = "") {
+export function runTestbench(sourcePath, write = (text, error) => (error ? process.stderr : process.stdout).write(text), mode = "run", workspaceRoot = "", stimulusDut = "") {
   if (!sourcePath || !isAbsolute(sourcePath) || ![".v", ".sv"].includes(extname(sourcePath).toLowerCase())) {
     write(`${t("simulation.open_saved")}\n`, true);
     return 1;
   }
 
-  const workingDirectory = dirname(sourcePath);
-  const project = loadProject(sourcePath);
+  const projectSource = mode === "stimulus" && isAbsolute(stimulusDut) ? stimulusDut : sourcePath;
+  const workingDirectory = dirname(projectSource);
+  const project = loadProject(projectSource);
   const localList = join(workingDirectory, "iverilog.f");
-  const relativeSource = workspaceRoot && isAbsolute(workspaceRoot) ? relative(workspaceRoot, sourcePath) : "";
+  const relativeSource = workspaceRoot && isAbsolute(workspaceRoot) ? relative(workspaceRoot, projectSource) : "";
   const root = relativeSource && !isAbsolute(relativeSource) && relativeSource !== ".." && !relativeSource.startsWith(`..${sep}`) ? workspaceRoot : workingDirectory;
-  const facts = project ? null : detectProjectFacts(root, sourcePath);
+  const facts = project ? null : detectProjectFacts(root, projectSource);
   const rootList = join(root, "iverilog.f");
   const fileList = existsSync(localList) ? localList : facts?.filelists.includes(rootList) ? rootList : "";
   const compileDirectory = project ? dirname(project.path) : mode !== "check" && fileList ? dirname(fileList) : workingDirectory;
   const activeSource = realpathSync(sourcePath);
   const generated = mode === "stimulus" || sourcePath.endsWith(".winc-tb.sv");
-  const dutSource = generated && sourcePath.endsWith(".winc-tb.sv") ? sourcePath.slice(0, -".winc-tb.sv".length) : "";
+  const dutSource = projectSource !== sourcePath ? projectSource
+    : generated && sourcePath.endsWith(".winc-tb.sv") ? sourcePath.slice(0, -".winc-tb.sv".length) : "";
   const resolvedDut = dutSource && existsSync(dutSource) ? realpathSync(dutSource) : "";
   const sources = project ? [...project.sources] : [];
   // NOTE: 直接以命令列傳入待測模組並略過 `include，避免 Windows 非 UTF-8 環境下中文檔名 include 失敗。
@@ -105,7 +107,7 @@ export function runTestbench(sourcePath, write = (text, error) => (error ? proce
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) try {
-  process.exitCode = runTestbench(process.argv[2], undefined, process.argv[3] === "--check" ? "check" : process.argv[3] === "--stimulus" ? "stimulus" : "run", process.argv[4]);
+  process.exitCode = runTestbench(process.argv[2], undefined, process.argv[3] === "--check" ? "check" : process.argv[3] === "--stimulus" ? "stimulus" : "run", process.argv[4], process.argv[5]);
 } catch (error) {
   process.stderr.write(`${t("simulation.error", { detail: error.message })}\n`);
   process.exitCode = 1;

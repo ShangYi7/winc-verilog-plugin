@@ -1,6 +1,6 @@
 language verilog-filelist
 name Verilog Filelist
-extensions f fl flist
+extensions fl flist
 files verible.filelist iverilog.f
 comment line "//"
 comment block "/*" "*/"

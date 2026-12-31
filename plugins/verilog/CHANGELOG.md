@@ -1,5 +1,15 @@
 # 更新紀錄
 
+## 2026-12-31（0.15.3）
+
+- 普通 `.f` 檔案交回 Winc 的 Fortran 高亮。保留 `.fl`、`.flist`、`iverilog.f` 和 `verible.filelist` 的 Verilog 清單辨識與高亮。
+- 刺激模擬各自使用專屬的暫存測試平台與 VCD。再次成功模擬時清除同一刺激檔的上一份暫存結果，也會依系統暫存區的紀錄清理已結束的插件程序所留下的波形。保留使用者修改或另存的檔案，以及舊版已存在的波形。
+- 刺激診斷只更新新增或清除診斷所涉及的檔案，保留其他檔案的問題標示。
+- 修改檔案
+  - `plugins/verilog/plugin.json`、`plugins/verilog/grammars/verilog-filelist.syntax`、`plugins/verilog/auto-detect.mjs`
+  - `plugins/verilog/stimulus-page.mjs`、`plugins/verilog/stimulus-model.mjs`、`plugins/verilog/run-testbench.mjs`、`plugins/verilog/waveform-settings.mjs`、`plugins/verilog/open-waveform.mjs`
+  - `plugins/verilog/README.md`、`plugins/verilog/README.zh-TW.md`、`plugins/verilog/README.zh-CN.md`、`plugins/verilog/CHANGELOG.md`、`tests/stimulus.test.mjs`
+
 ## 2026-12-31（0.15.2）
 
 - 還原 Winc 0.4.0 將繁中介面回報為簡中的執行時語系。讀取一般使用者設定的語言選擇，支援跟隨繁中系統，也保留明確選擇的簡中和英文。

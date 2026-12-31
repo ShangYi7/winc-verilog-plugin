@@ -113,7 +113,8 @@ function getExternalCtagsSymbols(doc, dialect) {
 
 const completion = completionProvider(send, { getExternalSymbols: getExternalCtagsSymbols });
 const handleCompletion = completion.handle;
-const handleStimulus = stimulusPage(send);
+const stimulus = stimulusPage(send);
+process.once("exit", stimulus.dispose);
 const liveLint = createLiveLint({ getDocument: completion.getDocument, notify });
 
 /**
@@ -675,7 +676,7 @@ function dispatch({ id, method, params = {}, result, error }) {
     }
     return true;
   }
-  if (handleStimulus({ id, method, params })) return true;
+  if (stimulus.handle({ id, method, params })) return true;
   if (method === "winc/activeEditorChanged") {
     if (typeof params.path === "string" && params.path) lastActiveFile = params.path;
     return true;

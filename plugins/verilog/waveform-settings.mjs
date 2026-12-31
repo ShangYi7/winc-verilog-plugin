@@ -80,7 +80,7 @@ export function saveView(state) {
   const view = JSON.stringify(captureView(state), null, 2) + "\n";
   try {
     writeFileSync(destination, view, { flag: "wx" });
-    return;
+    return destination;
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
   }
@@ -92,4 +92,5 @@ export function saveView(state) {
   } finally {
     rmSync(temporary, { force: true });
   }
+  return destination;
 }

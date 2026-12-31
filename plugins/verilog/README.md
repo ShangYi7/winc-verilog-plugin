@@ -29,6 +29,10 @@ Winc 0.4.0 can install the ZIP manually. Community code plugins require a later 
 - **View waveforms.** Open a local VCD from the file tree. The built-in viewer provides signal selection, radix controls, two cursors, and saved views. Saved views use a `.winc-view.json` file beside the waveform. Open FST in a compatible external viewer. For VaporView, enable its local WCP endpoint first.
 - **Inspect tool detection.** Open Doctor from the file-tree context menu to see tool paths, the formatter selection, possible top modules and testbenches, include directories, file lists, and waveform paths. Check Winc's settings and status bar to see which language server is running.
 
+File-list highlighting covers `.fl`, `.flist`, `iverilog.f`, and `verible.filelist`. Other `.f` files keep Winc's Fortran highlighting.
+
+The stimulus editor runs each simulation in its own temporary folder. It keeps the last successful preview for each stimulus file in the current plugin process. Copy the VCD elsewhere if you want to keep it after the next successful run or a plugin restart.
+
 ## Settings
 
 Formatting recalculates alignment for consecutive simple assignments, declarations, and named connections at the same indentation. Blank lines, comments, and other statements separate groups. The extra alignment skips strings, macros, overlong groups, and lines outside the requested range.

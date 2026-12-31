@@ -443,7 +443,7 @@ export function detectProjectFacts(workspaceRoot, activeFile = "") {
         }
         if (!ent.isFile()) continue;
         const ext = extname(ent.name).toLowerCase();
-        if ([".f", ".fl", ".flist"].includes(ext) || ent.name.toLowerCase() === "verible.filelist") {
+        if ([".fl", ".flist"].includes(ext) || ["iverilog.f", "verible.filelist"].includes(ent.name.toLowerCase())) {
           result.filelists.push(full);
         } else if (ext === ".vcd" || ext === ".fst") {
           waveSet.add(full);

@@ -1,6 +1,8 @@
 import { t } from "./i18n.mjs";
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -24,14 +26,86 @@ const parameterText = (model) => Object.entries(model.parameters ?? {}).map(([na
 const text = (value) => ({ type: "text", text: value });
 const row = (children) => ({ type: "box", direction: "row", children });
 
+const stat = (file) => lstatSync(file, { bigint: true, throwIfNoEntry: false });
+const folderStamp = (info) => info?.isDirectory() ? [info.dev, info.ino, info.birthtimeNs].join(":") : null;
+const fileStamp = (info) => info?.isFile() ? [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":") : null;
+
+function removeGeneratedFiles(directory, owner, files) {
+  if (!owner || folderStamp(stat(directory)) !== owner) return;
+  for (const [file, identity] of files) {
+    // 只刪除執行時記錄的原檔；若檔案已經被替換、編輯或另存，就保留它。
+    if (identity && fileStamp(stat(file)) === identity) unlinkSync(file);
+  }
+  try { rmdirSync(directory); }
+  catch (error) { if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error; }
+}
+
+function processEnded(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1 || pid === process.pid) return false;
+  try { process.kill(pid, 0); }
+  catch (error) { return error.code === "ESRCH"; }
+  return false;
+}
+
+function simulationFolder(path) {
+  const directory = mkdtempSync(join(dirname(path), ".winc-stimulus-"));
+  const owner = folderStamp(stat(directory));
+  const files = new Map();
+  const sourceKey = createHash("sha256").update(process.platform === "win32" ? path.toLowerCase() : path).digest("hex");
+  const receipts = join(tmpdir(), "winc-verilog-stimulus", sourceKey);
+  const receipt = join(receipts, basename(directory) + ".json");
+  let receiptStamp;
+  return {
+    directory,
+    remember(file) {
+      const identity = fileStamp(stat(file));
+      if (identity) files.set(file, identity);
+    },
+    retain(waveFiles) {
+      // Winc 可直接終止主程序。下次成功模擬可以用系統暫存區留下的檔案身分安全清理。
+      mkdirSync(receipts, { recursive: true, mode: 0o700 });
+      const waves = Object.fromEntries(waveFiles.filter((file) => files.has(file))
+        .map((file) => [basename(file), files.get(file)]));
+      writeFileSync(receipt, JSON.stringify({ pid: process.pid, owner, waves }), { flag: "wx", mode: 0o600 });
+      receiptStamp = fileStamp(stat(receipt));
+      for (const entry of readdirSync(receipts)) {
+        if (!/^\.winc-stimulus-[a-zA-Z0-9]{6}\.json$/.test(entry) || entry === basename(receipt)) continue;
+        const prior = join(receipts, entry);
+        try {
+          const info = stat(prior);
+          if (!info?.isFile() || info.size > 4096n) continue;
+          const saved = JSON.parse(readFileSync(prior, "utf8"));
+          if (!processEnded(saved.pid)) continue;
+          const previous = join(dirname(path), entry.slice(0, -".json".length));
+          const known = ["wave.vcd", "wave.vcd.winc-view.json"];
+          removeGeneratedFiles(previous, saved.owner, known.map((name) => [join(previous, name), saved.waves?.[name]]));
+          if (fileStamp(stat(prior)) === fileStamp(info)) unlinkSync(prior);
+        } catch (error) {
+          process.stderr.write(error.message + "\n");
+        }
+      }
+    },
+    clean(keep = []) {
+      const removable = [...files].filter(([file]) => !keep.includes(file));
+      removeGeneratedFiles(directory, owner, removable);
+      for (const [file] of removable) files.delete(file);
+      if (!keep.length && receiptStamp && fileStamp(stat(receipt)) === receiptStamp) {
+        unlinkSync(receipt);
+        try { rmdirSync(receipts); }
+        catch (error) { if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error; }
+      }
+    },
+  };
+}
+
 /**
  * 處理刺激分頁的狀態和 Winc 事件。模擬結果仍交給原本的 VCD 分頁。
  * @param {function(object): void} send Winc 訊息傳送函式
- * @returns {function(object): boolean} 若訊息由刺激分頁處理，回傳 true
  */
 export function stimulusPage(send) {
   const tabs = new Map();
   const running = new Set();
+  const lastWaves = new Map();
   const notify = (method, params) => send({ method, params });
   const response = (id, result) => send({ id, result });
 
@@ -50,7 +124,7 @@ export function stimulusPage(send) {
       state.view = { trace: { end: model.duration }, start: 0, stop: model.duration };
       state.clipboard = null;
       state.results = [];
-      state.diagnostics = [];
+      updateDiagnostics(state, []);
       state.picker = null;
       state.selected = 0;
       state.mode = 0;
@@ -207,11 +281,14 @@ export function stimulusPage(send) {
     state.panel = "ports";
   }
 
-  function publishDiagnostics() {
-    const files = new Map();
-    for (const state of tabs.values()) {
-      for (const item of state.diagnostics ?? []) {
-        if (!files.has(item.path)) files.set(item.path, []);
+  function updateDiagnostics(state, diagnostics) {
+    const paths = new Set([...state.diagnostics, ...diagnostics].map((item) => item.path));
+    state.diagnostics = diagnostics;
+    if (!paths.size) return;
+    const files = new Map([...paths].map((path) => [path, []]));
+    for (const tab of tabs.values()) {
+      for (const item of tab.diagnostics) {
+        if (!files.has(item.path)) continue;
         const start = { line: item.line, column: item.column };
         files.get(item.path).push({
           start, end: { ...start, column: start.column + 1 },
@@ -221,25 +298,33 @@ export function stimulusPage(send) {
       }
     }
     // NOTE: 由 Winc 的問題面板跳轉，以避開 0.4.0 的插件開啟文字分頁當機。
-    notify("winc/setDiagnostics", { replace: true, files: [...files].map(([path, items]) => ({ path, items })) });
+    notify("winc/setDiagnostics", { replace: false, files: [...files].map(([path, items]) => ({ path, items })) });
   }
 
   async function simulate(tab, state) {
     if (running.has(state.path)) return;
     running.add(state.path);
-    state.diagnostics = [];
     state.results = [];
-    publishDiagnostics();
     state.notice = t("stim.compiling");
     render(tab, state);
+    let scratch, path, temporarySource, viewPath;
+    let diagnostics = [];
+    let keepWave = false;
     try {
       const model = state.model;
-      const name = "winc-wave-" + randomUUID() + ".vcd";
-      const source = exportTestbench(state.path, model, name);
+      const dut = join(dirname(state.path), model.source);
+      scratch = simulationFolder(state.path);
+      path = join(scratch.directory, "wave.vcd");
+      temporarySource = join(scratch.directory, "testbench.sv");
+      // VVP 保留原工作目錄供待測模組讀取相對路徑，產物則寫入各次執行專用的目錄。
+      const source = exportTestbench(state.path, model, basename(scratch.directory) + "/wave.vcd", temporarySource);
+      scratch.remember(source);
       const runner = fileURLToPath(new URL("./run-testbench.mjs", import.meta.url));
-      const { stdout, stderr } = await execute(process.execPath, [runner, source, "--stimulus"], { windowsHide: true, timeout: 65000, maxBuffer: 2 * 1024 * 1024 });
-      state.diagnostics = collectDiagnostics([stderr, stdout].filter(Boolean).join("\n"), dirname(source));
-      const path = join(dirname(source), name);
+      const { stdout, stderr } = await execute(process.execPath, [runner, source, "--stimulus", "", dut], { windowsHide: true, timeout: 65000, maxBuffer: 2 * 1024 * 1024 });
+      diagnostics = collectDiagnostics([stderr, stdout].filter(Boolean).join("\n"), dirname(state.path))
+        .filter((item) => item.path !== temporarySource);
+      scratch.remember(path);
+      if (tabs.get(tab) !== state) return;
       const trace = parseVcd(readVcd(path));
       const scale = /^(1|10|100)(s|ms|us|ns|ps|fs)$/.exec(trace.timescale);
       const ticksPerNs = scale ? ({ s: 1e-9, ms: 1e-6, us: 1e-3, ns: 1, ps: 1e3, fs: 1e6 })[scale[2]] / Number(scale[1]) : 0;
@@ -258,10 +343,15 @@ export function stimulusPage(send) {
         .map(signalFor).filter(Boolean);
       if (watched.length || failed) {
         const visible = [...new Set([...watched, ...trace.signals])].slice(0, 8);
-        saveView({ path, trace, selected: new Set(visible.map(signal => trace.signals.indexOf(signal))),
+        viewPath = saveView({ path, trace, selected: new Set(visible.map(signal => trace.signals.indexOf(signal))),
           start: 0, stop: trace.end, cursor: failed?.tick ?? null, cursorB: null, radix: "bin", grid: true, snap: true });
+        scratch.remember(viewPath);
       }
-      if (tabs.get(tab) !== state) return;
+      lastWaves.get(state.path)?.clean();
+      try { scratch.retain([path, viewPath]); }
+      catch (error) { process.stderr.write(error.message + "\n"); }
+      lastWaves.set(state.path, scratch);
+      keepWave = true;
       if (state.model !== model) {
         state.notice = t("stim.old_results");
         notify("winc/openFile", { path });
@@ -272,12 +362,22 @@ export function stimulusPage(send) {
       notify("winc/openFile", { path });
     } catch (error) {
       const output = [error.stderr, error.stdout].filter(Boolean).join("\n");
-      state.diagnostics = collectDiagnostics(output, dirname(state.path));
-      state.notice = state.diagnostics.length ? t("stim.failed") : String(output.trim() || error.message).slice(0, 1800);
+      diagnostics = collectDiagnostics(output, dirname(state.path)).filter((item) => item.path !== temporarySource);
+      state.notice = diagnostics.length ? t("stim.failed") : String(output.trim() || error.message).slice(0, 1800);
     } finally {
       running.delete(state.path);
-      publishDiagnostics();
-      if (tabs.get(tab) === state) render(tab, state);
+      if (scratch) {
+        try {
+          if (path && !keepWave) scratch.remember(path);
+          scratch.clean(keepWave ? [path, viewPath] : []);
+        } catch (error) {
+          state.notice = error.message;
+        }
+      }
+      if (tabs.get(tab) === state) {
+        updateDiagnostics(state, diagnostics);
+        render(tab, state);
+      }
     }
   }
 
@@ -471,7 +571,7 @@ export function stimulusPage(send) {
     }
   }
 
-  return ({ method, id, params = {} }) => {
+  function handle({ method, id, params = {} }) {
     const tab = params.tab;
     if (method === "winc/action" && params.action === "edit-stimulus") {
       try {
@@ -482,7 +582,7 @@ export function stimulusPage(send) {
       return true;
     }
     if (method === "winc/pageOpened" && params.page === PAGE) {
-      const state = { path: params.path };
+      const state = { path: params.path, diagnostics: [] };
       tabs.set(tab, state);
       load(state);
       render(tab, state);
@@ -492,7 +592,7 @@ export function stimulusPage(send) {
     if (!state) return false;
     if (method === "winc/pageClosed") {
       tabs.delete(tab);
-      publishDiagnostics();
+      updateDiagnostics(state, []);
     }
     else if (method === "winc/click") click(tab, state, params.id);
     else if (method === "winc/input" && state.fields && Object.hasOwn(state.fields, params.id) && typeof params.value === "string") {
@@ -527,7 +627,17 @@ export function stimulusPage(send) {
       }
     } else return false;
     return true;
-  };
+  }
+
+  function dispose() {
+    for (const folder of lastWaves.values()) {
+      try { folder.clean(); }
+      catch (error) { process.stderr.write(error.message + "\n"); }
+    }
+    lastWaves.clear();
+  }
+
+  return { handle, dispose };
 }
 
 export function validFrame(width, height, scale) {

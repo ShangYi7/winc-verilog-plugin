@@ -459,11 +459,11 @@ export function validateMonitoring(model) {
   }
 }
 
-export function exportTestbench(path, model, outputName = model.source + ".winc-tb.vcd") {
+export function exportTestbench(path, model, outputName = model.source + ".winc-tb.vcd", temporarySource) {
   if (!IDENTIFIER.test(model.module) || model.module === "winc_stimulus_tb") throw new Error(t("stim_model.dut_invalid"));
   if (!model.signals.length) throw new Error(t("stim_model.input_required"));
-  const output = join(dirname(path), `${model.source}.winc-tb.sv`);
-  const previous = readText(output);
+  const output = temporarySource ?? join(dirname(path), `${model.source}.winc-tb.sv`);
+  const previous = temporarySource ? null : readText(output);
   if (previous !== null && !previous.startsWith(TB_HEADER)) throw new Error(t("stim_model.tb_conflict"));
   const lines = [TB_HEADER, "`timescale 1ns/1ns", "`ifndef " + PRECOMPILED_DUT, "`include " + JSON.stringify(model.source), "`endif", "", "module winc_stimulus_tb;"];
   for (const [index, signal] of model.signals.entries()) {
